@@ -1,13 +1,13 @@
 {
   "package": "@local/dsh-knowledge-base",
-  "version": "3.1.6",
-  "buildId": "f2ed8a8a17dfcac1",
-  "tgz": "local-dsh-knowledge-base-3.1.6.tgz",
-  "bytes": 15919589,
-  "sha256": "aff225b199ca3abde614db50fc9a2049904942f926a240839c913c7b77931fda",
-  "integrity": "sha512-IFw2x1fJY3yC5JfxLGNsyxkiVioYfXn4xh5HITbSlOqnTsADRbekCxafDW3UQjifrLfwtpWh7czkb+cbe61dxA==",
-  "packageFileCount": 515,
-  "buildFileCount": 378,
+  "version": "3.1.7",
+  "buildId": "d9deb720068794e4",
+  "tgz": "local-dsh-knowledge-base-3.1.7.tgz",
+  "bytes": 15924150,
+  "sha256": "89c361302687bcaac7db113d36579ffd5a7010ac717e41f3350758c87507519e",
+  "integrity": "sha512-Kbkfu+Z1qqqR1xV+EYaCmaUVWoWgNGKzkle0npPBwTfV1h2sx7/oiVuxITB090/jxuQ2Yn2NhhMZekn7Neaerg==",
+  "packageFileCount": 516,
+  "buildFileCount": 379,
   "files": [
     {
       "path": "ARCHITECTURE.en.md",
@@ -86,33 +86,33 @@
     },
     {
       "path": "PROJECT-RECORD.en.md",
-      "bytes": 112064,
-      "sha256": "f813e903e57ee4f06aa1c77d8fa1c6d4fb39349d4a69a391580781339704953d"
+      "bytes": 113851,
+      "sha256": "f3729b88da9d1fe76310a410aa2ab6aad3d9367187bd3117506b4e4caac6b6ea"
     },
     {
       "path": "PROJECT-RECORD.md",
-      "bytes": 98436,
-      "sha256": "0624ca94d325047452c0dbeb8b8e096bc30deb5680e3bb8f6ef77a5b069f87e2"
+      "bytes": 100005,
+      "sha256": "88f1d7b2aa33975b268f6ae82452abfbfe46353a262daac6eabc917683256cfc"
     },
     {
       "path": "README.md",
-      "bytes": 10476,
-      "sha256": "2103dde16bdcd3e73633f07f1ed50244bee45b679f6140e4658ab3c0296082dc"
+      "bytes": 10189,
+      "sha256": "567c8a36deefe6c0ba2a91cb94b9bfd4141e2057b53185411545b316b2c2ac97"
     },
     {
       "path": "README.zh-CN.md",
-      "bytes": 10586,
-      "sha256": "c4e3feccfd061c566545480d951d2d331158091b8bfa962d1e946238d70d2963"
+      "bytes": 10495,
+      "sha256": "5ec6ce23699872b58cd0dc9042f61e9659c9ff639f2009f00b3136a92316054b"
     },
     {
       "path": "RELEASE.en.md",
-      "bytes": 70393,
-      "sha256": "a540885cea947874b1fd6a105d19ecd833fcf65a909647320a4404abcf6fe840"
+      "bytes": 71535,
+      "sha256": "34af72cdb60eb7214a85e28c9dc3922846291bd6fd1d8aa511a083be6b301bea"
     },
     {
       "path": "RELEASE.md",
-      "bytes": 63797,
-      "sha256": "d9c2221d56380eeec53370a21815df9c61d51ea3624f1b517c303f6e8305a9fe"
+      "bytes": 64829,
+      "sha256": "0be21ebc6a28515d3b388f217d22d0ea4f8df6d3644b235419c0fef87977ff22"
     },
     {
       "path": "RETRIEVAL.md",
@@ -132,12 +132,12 @@
     {
       "path": "VERSIONING.en.md",
       "bytes": 6179,
-      "sha256": "8fc0913340f0bd92063925b52a94458b7e35c33d59028b169f3e0b9c4852fb0b"
+      "sha256": "74ecf1ebf41a3187d269f6ae0dadada32bd0fce8b04777515b5eca1ecb539c63"
     },
     {
       "path": "VERSIONING.md",
       "bytes": 6249,
-      "sha256": "e39f1da0c4f82d85442c49af8ab2e9aae1d5da2b099b8680fbdaa6d37cb4a1fe"
+      "sha256": "4eb9527735c2d561ddfe8dfc1313283fc8982f8020652687161dc99b980ca499"
     },
     {
       "path": "WORKBENCH.en.md",
@@ -291,13 +291,13 @@
     },
     {
       "path": "docs/client/PROJECT-RECORD.en.md",
-      "bytes": 27888,
-      "sha256": "c47434280e7610e4debca3a4beface0ec0767885630031e100894cc35c058766"
+      "bytes": 28278,
+      "sha256": "f2881eb863bc8b06f3cdf76345dad42978fc2f5ef6e7a5e4129ebbaa6c63569d"
     },
     {
       "path": "docs/client/PROJECT-RECORD.md",
-      "bytes": 27096,
-      "sha256": "9ff1ea15b168bc66046c1ffdabbdce4e88794ee48ae7bcd0249148b8d56b56be"
+      "bytes": 27417,
+      "sha256": "e87f94d8ed4137cecbbf398cf9118996f7e5a871b8670239ca9ecca062942f21"
     },
     {
       "path": "docs/client/README.md",
@@ -582,7 +582,7 @@
     {
       "path": "package.json",
       "bytes": 1760,
-      "sha256": "faafbabeb89b1cdd437f4a0ef9cb8d9bb5f77dd6fee821b86388de3704309ebb"
+      "sha256": "70f9c907dc8f0ddfadbf523c5c40d74b9bdb7e5b1a9afdb48c03d634ccdb5a6d"
     },
     {
       "path": "packages/kb-contracts/desktop.js",
@@ -707,7 +707,7 @@
     {
       "path": "packages/kb-core/src/kbcore.js",
       "bytes": 136132,
-      "sha256": "fc43ebb872c022c63d460c1509d97862c275b8a6eefd0fa01807de382ecfe311"
+      "sha256": "613ca7546117652fa7237deabcaf5f654d73e18e7d3bf56ee5a948d34a6d9b5d"
     },
     {
       "path": "packages/kb-core/src/library-framework.js",
@@ -871,8 +871,8 @@
     },
     {
       "path": "packages/kb-core/src/workbench.js",
-      "bytes": 81645,
-      "sha256": "b9dbf4d986d5353867e657c547ba4b6cd27127af2ba9a610c9e64604582c7788"
+      "bytes": 81939,
+      "sha256": "b49c4f2c6e720537233de4e339a1e9b0b4ef80bb7869f7e1c99fa1ae1788251b"
     },
     {
       "path": "packages/kb-service/auth.js",
@@ -906,8 +906,8 @@
     },
     {
       "path": "packages/kb-service/desktop-files.js",
-      "bytes": 45641,
-      "sha256": "d146324c35c5fb0c711c0910e7f872ac9a1993fab4e1e679fda1c2d765609211"
+      "bytes": 46386,
+      "sha256": "05808a1f887b35abeab5f9134270eba44df08972dc2ae5f853035f2393587690"
     },
     {
       "path": "packages/kb-service/desktop-host-links.js",
@@ -951,8 +951,8 @@
     },
     {
       "path": "packages/kb-service/host-adapter.js",
-      "bytes": 16921,
-      "sha256": "43132b534569afa05d84a54227cf4e4dd1938a49ce6b11f5e166bcf7b42a6bcd"
+      "bytes": 17049,
+      "sha256": "2f239da8203129563709186072055dd69f99f27c3a117b1ffa7e3f86dd913269"
     },
     {
       "path": "packages/kb-service/host-assets.js",
@@ -963,6 +963,11 @@
       "path": "packages/kb-service/host-python.js",
       "bytes": 1920,
       "sha256": "fee3c1324505df70db8dbab1575f65b229187cfd72bbcae208d4732253dd26bc"
+    },
+    {
+      "path": "packages/kb-service/host-request-auth.js",
+      "bytes": 1211,
+      "sha256": "351e8f873b5945f00eddfd92158fe499a261d2e88219766998254785b99f3df9"
     },
     {
       "path": "packages/kb-service/host-updates.js",
@@ -1056,8 +1061,8 @@
     },
     {
       "path": "packages/kb-service/service.js",
-      "bytes": 46486,
-      "sha256": "a98854a6e4f0ec1cebf0509470e85b1a0d0d293c0ad5584c9c34e4ed563c01a9"
+      "bytes": 46659,
+      "sha256": "b423b219b0f4ea6bba33dfc179a7390e02dd8a3e6e4addac91f8c407a0dc9216"
     },
     {
       "path": "packages/kb-service/tool-definitions.json",
@@ -1066,8 +1071,8 @@
     },
     {
       "path": "packages/kb-service/tool-router.js",
-      "bytes": 4222,
-      "sha256": "5bb5f388a2b6dcc79480d84880160f19ecd60b4dad903a7a1bcbdaf76dfac93f"
+      "bytes": 4571,
+      "sha256": "176f0362a6fedb0b09563515fa4abdc7db4b1e3cfe316dd4fc14cc222c3bc285"
     },
     {
       "path": "packages/kb-service/vector-profiles.js",
@@ -1316,8 +1321,8 @@
     },
     {
       "path": "src/client/index.js",
-      "bytes": 505143,
-      "sha256": "e19642497db02aa3c35b5b429fe8008b713bdddfa8a351d4ecc0c5841254c481"
+      "bytes": 505305,
+      "sha256": "1193086ff118a08f8fb831ed1559ef1e7568eba699a4659cacbc92fd075b4a3f"
     },
     {
       "path": "src/client/knowledge-ui.css",
@@ -2401,8 +2406,8 @@
     },
     {
       "path": "src/host/index.js",
-      "bytes": 167917,
-      "sha256": "6a0f0f26add0b074da378464b391b40f1f797cf87b34d86ffefbe8b1e6e27565"
+      "bytes": 167944,
+      "sha256": "14291129d21d062f7160870053ec3fee20c31a867966566c2e4ebc3cb6454b46"
     },
     {
       "path": "src/host/kbcore.js",
@@ -2584,5 +2589,11 @@
       "bytes": 17716,
       "sha256": "3ab7a4c9120a8bacdefc71f7fbe6de35e86494131ddd7e750ac0a24bb73adebc"
     }
-  ]
+  ],
+  "validation": {
+    "productionInstalled": false,
+    "formalRuntimeVerified": false,
+    "realModelAnswerVerified": false,
+    "realCloudApiTested": false
+  }
 }

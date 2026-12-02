@@ -2,9 +2,15 @@
 
 [English](PROJECT-RECORD.en.md) · [简体中文](PROJECT-RECORD.md)
 
-<!-- project-record-version: 3.1.6 -->
+<!-- project-record-version: 3.1.7 -->
 
-**Plugin 3.1.6 and desktop client 2.0.3 · 2026-11-26.**
+**Plugin 3.1.7 and desktop client 2.0.3 · 2026-12-03.**
+
+## 2026-12-03 · Plugin 3.1.7 · Search results and Host authentication
+
+Full-text search hits carried internal placeholders such as `text: undefined`. The embedded plugin and shared service now use the same code to construct the `kb_search` JSON response, preserving titles, paths, snippets, revisions, and coverage notes. A focused Windows regression test used real Markdown and verified that both matching and empty results survive a lossless JSON round trip. Plugin 3.1.7 includes this fix.
+
+Embedded and shared mode verify DSH Host identity before reading or changing settings, returning handoff status, or subscribing to events. Requests are rejected when the session is missing, the identity lacks access, or Host authentication is unavailable. Focused HTTP tests cover signed-in and unsigned requests, non-owners, cross-site requests, and authentication service failures.
 
 ## 2026-11-27 · File tree session cache
 

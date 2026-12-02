@@ -5,6 +5,7 @@ import path from 'node:path'
 import os from 'node:os'
 import { createCore } from '../src/host/kbcore.js'
 import { createWorkbench, extractLinks } from '../src/host/workbench.js'
+import { createToolRouter } from '../packages/kb-service/tool-router.js'
 import { sharedDraft, captureDocument } from '../src/host/capture-surface.js'
 import { Readable } from 'node:stream'
 
@@ -45,6 +46,26 @@ test('defaults, tree, search and all read endpoints hide private content server-
   await assert.rejects(f.call({ op: 'atlas.detail', path: '00-画像/secret.md' }), { code: 'PRIVATE_HIDDEN' })
   const rel = await f.call({ op: 'atlas.relations' }); assert(!JSON.stringify(rel).includes('secret.md')); assert(rel.items.some(e => e.to.endsWith('beta.md')))
   const tree = await f.call({ op: 'atlas.tree', prefix: '20-知识笔记' }); assert(tree.items.some(d => d.path.endsWith('/empty')))
+})
+
+test('kb_search results survive a lossless JSON round trip with and without Markdown hits', async () => {
+  const f = await fixture()
+  const route = createToolRouter({ wb: f.call })
+  const search = query => route({ name: 'kb_search', input: { query } }, {})
+
+  const hit = await search('公开蓝鲸证据')
+  assert.equal(hit.ok, true)
+  const alpha = hit.hits.find(item => item.title === 'Alpha')
+  assert.ok(alpha)
+  assert.match(alpha.snippet, /公开蓝鲸证据/)
+  assert.equal(alpha.revision, hit.items.find(item => item.path === alpha.path).revision.slice(0, 12))
+  assert.deepEqual(JSON.parse(JSON.stringify(hit)), hit)
+
+  const miss = await search('missing-markdown-fixture-term')
+  assert.equal(miss.ok, true)
+  assert.deepEqual(miss.hits, [])
+  assert.equal(typeof miss.coverageNote, 'string')
+  assert.deepEqual(JSON.parse(JSON.stringify(miss)), miss)
 })
 
 test('privacy display and model access are separate; closing invalidates old request policies', async () => {
