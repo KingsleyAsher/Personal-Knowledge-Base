@@ -2,9 +2,13 @@
 
 [English](PROJECT-RECORD.en.md) · [简体中文](PROJECT-RECORD.md)
 
-<!-- project-record-version: 3.1.6 -->
+<!-- project-record-version: 3.1.7 -->
 
-**插件 3.1.6，客户端 2.0.3 · 2026-11-26。**
+**插件 3.1.7，客户端 2.0.3 · 2026-12-03。**
+
+## 2026-12-03 · 修复 `kb_search` 命中时的 JSON 校验错误
+
+正文检索命中会带有 `text: undefined` 等内部占位字段。内嵌插件和共享服务现在用同一段代码构造 `kb_search` 的 JSON 返回值，保留标题、路径、摘要、修订号和检索说明。Windows 定向回归用实际 Markdown 验证了命中和零命中两种结果均可无损往返 JSON。该修复纳入插件 3.1.7。DSH nightly 宿主内尚未实测。
 
 ## 2026-11-27 · 文件树会话缓存
 

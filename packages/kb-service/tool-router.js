@@ -1,5 +1,17 @@
 import path from 'node:path';import {error} from './io.js';
 import {toolWrites} from './operations.js';
+
+export async function executeKbSearch(dispatch, { query, retrievalMode, limit }) {
+  const found = await dispatch({
+    op: 'search.list', mode: 'body', q: query, retrievalMode,
+    limit: Math.max(1, Math.min(20, limit || 5)),
+  });
+  const hits = found.items.map(item => ({ ...item, revision: item.revision?.slice(0, 12) || null }));
+  // Match the JSON wire representation of optional fields and non-finite numbers.
+  // DSH validates the returned object before it can be rendered.
+  return JSON.parse(JSON.stringify({ ...found, ok: true, hits }));
+}
+
 export function normalizeToolResult(name,input,value){
  if(name==='kb_flow')return {...value,action:String(input?.action??'')};
  if(name==='kb_check'&&value?.ok===false)return {execution:'error',quality:'unknown',defects:[],...value};
@@ -11,7 +23,7 @@ export function createToolRouter({kernel,engines,wb,write,online,root,kbId,sourc
   if(name==='kb_status')return kernel.core.status();
   if(name==='kb_bind'){if(path.resolve(a.path??'').toLowerCase()!==root.toLowerCase())throw error('BINDING_CHANGED','一个共库连接只能绑定一个库；请从库切换入口重新连接');return {ok:true,kbPath:root,kbId,initialized:true,alreadyInitialized:true,needsConfirm:false,willCreate:[],willModify:[]};}
   if(name==='kb_init')return {ok:true,kbPath:root,kbId,alreadyInitialized:true,installState:'complete',steps:[]};
-  if(name==='kb_search'){const found=await wb({op:'search.list',mode:'body',q:a.query,retrievalMode:a.retrievalMode,limit:Math.max(1,Math.min(20,a.limit||5))});return {...found,ok:true,hits:found.items.map(h=>({...h,revision:h.revision?.slice(0,12)||null}))};}
+  if(name==='kb_search')return executeKbSearch(wb,a);
   if(name==='kb_check'){write(caller);return kernel.core.checkEntry(a);}
   if(name==='kb_inbox'){
    if(a.action==='list')return wb({op:'inbox.list',limit:a.limit,offset:a.offset});write(caller);

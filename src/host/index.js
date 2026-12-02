@@ -6,6 +6,7 @@ import { readCandidateBuild } from '../../packages/kb-service/build.js'
 import {publishKnowledgeMemory} from '../../packages/kb-service/memory-sync.js';
 import {handleEmbeddedMemory} from '../../packages/kb-service/memory-channel.js';
 import { mountServiceHost } from '../../packages/kb-service/host-adapter.js'
+import { executeKbSearch } from '../../packages/kb-service/tool-router.js'
 // 插件入口（host 半边）。只依赖 ctx 服务，不 import @deepseek-ai/*。
 import { buildMap, MAP_RULES_VERSION } from './map.js'
 import { readIndexPolicy } from './index-policy.js'
@@ -1030,8 +1031,7 @@ let parsingService = null
         async execute(args) {
           let result
           try {
-            const found = await workbench.dispatch({ op:'search.list',mode:'body',q:args.query,retrievalMode:args.retrievalMode,limit:Math.max(1,Math.min(20,args.limit||5)) })
-            result = { ...found,ok:true,hits:found.items.map(h=>({...h,revision:h.revision?.slice(0,12)||null})) }
+            result = await executeKbSearch(workbench.dispatch, args)
           } catch (error) {
             result = {ok:false,hits:[],reason:error.code||'SEARCH_ERROR',coverageNote:'统一检索未完成，请重试；未返回过期或权限不明的结果。'}
           }
