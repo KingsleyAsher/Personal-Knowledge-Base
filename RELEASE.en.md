@@ -1,6 +1,8 @@
-## 2026-12-03 · Plugin 3.1.7 · Fix JSON validation for search hits
+## 2026-12-03 · Plugin 3.1.7 · Search results and Host authentication
 
 Fixes `value is not lossless JSON` when `kb_search` finds matches in DSH. Windows regression tests used Markdown files to verify lossless JSON round trips for both matching and empty results.
+
+Knowledge-base settings and events now require DSH Host authentication before data reads, writes, handoff status responses, or event subscriptions.
 
 ## 2026-11-27 · Plugin 3.1.6 / client 2.0.3 · Local file tree build
 

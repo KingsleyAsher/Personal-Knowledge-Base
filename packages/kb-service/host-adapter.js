@@ -16,6 +16,7 @@ import {startDesktopHostLinks} from './desktop-host-links.js'
 import {createParseSourceAuthority} from '../kb-core/src/parse-source-authority.js'
 import {createFlowWorkspaceManager} from '../kb-core/src/flow-workspace.js'
 import {registerHostAssets} from './host-assets.js'
+import {withHostRequestAuth} from './host-request-auth.js'
 // Called only by an explicitly configured Host. It never starts an embedded writer.
 export async function mountServiceHost(ctx, config, { isLiveKnowledgeGrant, gatewayApply, createCitationGuard, build, getFlowWorkspace,installApi,legacyStateDir,profileDir,library,python='python' }) {
   const definitions = JSON.parse(await readFile(new URL('./tool-definitions.json', import.meta.url),'utf8'))
@@ -137,15 +138,15 @@ export async function mountServiceHost(ctx, config, { isLiveKnowledgeGrant, gate
         return send(res,200,await client.call('adapter.dispatch',{operation:body},{requestId:body.requestId??randomUUID()}))
       }catch(e){send(res,200,{ok:false,code:e.code??'HOST_UNAVAILABLE',error:e.message})}
     };
-    ctx.effect(()=>installApi?installApi(apiHandler):server.register({kind:'exact',path:'/kb-core/api',handler:apiHandler}),'kb-service: existing workbench API')
-    ctx.effect(()=>server.register({kind:'exact',path:'/kb-core/workbench-events',handler:async(req,res)=>{
+    ctx.effect(()=>installApi?installApi(apiHandler):server.register({kind:'exact',path:'/kb-core/api',handler:withHostRequestAuth(ctx,apiHandler)}),'kb-service: existing workbench API')
+    ctx.effect(()=>server.register({kind:'exact',path:'/kb-core/workbench-events',handler:withHostRequestAuth(ctx,async(req,res)=>{
       if(req.method!=='GET'||!sameOrigin(req))return send(res,403,{ok:false})
       res.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-store'})
       res.write(': shared-service\n\n')
       const off=client.subscribe(event=>res.write('data: '+JSON.stringify(event)+'\n\n'))
-      try{await client.call('events.subscribe')}catch(e){res.write('data: '+JSON.stringify({type:'service-unavailable',code:e.code})+'\n\n')}
       const heartbeat=setInterval(()=>res.write(': heartbeat\n\n'),15000);res.once('close',()=>{off();clearInterval(heartbeat)})
-    }}),'kb-service: existing workbench events')
+      try{await client.call('events.subscribe')}catch(e){if(!res.destroyed)res.write('data: '+JSON.stringify({type:'service-unavailable',code:e.code})+'\n\n')}
+    })}),'kb-service: existing workbench events')
   }
   return {mode:'service',tools:definitions.map(x=>x.name),client}
 }

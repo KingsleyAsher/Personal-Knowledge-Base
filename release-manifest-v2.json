@@ -1,13 +1,13 @@
 {
   "package": "@local/dsh-knowledge-base",
   "version": "3.1.7",
-  "buildId": "8418051a5551c4c0",
+  "buildId": "d9deb720068794e4",
   "tgz": "local-dsh-knowledge-base-3.1.7.tgz",
-  "bytes": 15923123,
-  "sha256": "3b632d4eead64b3f17d082bccaa1a465d9b2e4b29c83c87e9c246d1c02fccc34",
-  "integrity": "sha512-Og/HS9FE33DkHcdBRpht9RWwJI53zjfmHHXfPNFaW0fduSR60bwUyytZ468wJgd+v1FZt7vzWkn7RpXxE8YbjQ==",
-  "packageFileCount": 515,
-  "buildFileCount": 378,
+  "bytes": 15924150,
+  "sha256": "89c361302687bcaac7db113d36579ffd5a7010ac717e41f3350758c87507519e",
+  "integrity": "sha512-Kbkfu+Z1qqqR1xV+EYaCmaUVWoWgNGKzkle0npPBwTfV1h2sx7/oiVuxITB090/jxuQ2Yn2NhhMZekn7Neaerg==",
+  "packageFileCount": 516,
+  "buildFileCount": 379,
   "files": [
     {
       "path": "ARCHITECTURE.en.md",
@@ -86,13 +86,13 @@
     },
     {
       "path": "PROJECT-RECORD.en.md",
-      "bytes": 113503,
-      "sha256": "a60350b8577f5e393b17a04c8667e1e038f422eee32b8c00c2ae861c3672d3cc"
+      "bytes": 113851,
+      "sha256": "f3729b88da9d1fe76310a410aa2ab6aad3d9367187bd3117506b4e4caac6b6ea"
     },
     {
       "path": "PROJECT-RECORD.md",
-      "bytes": 99710,
-      "sha256": "2a230848238d9a47bfb6a0a6677638c276bf4ba63bf1a39094b7527a1cf542ca"
+      "bytes": 100005,
+      "sha256": "88f1d7b2aa33975b268f6ae82452abfbfe46353a262daac6eabc917683256cfc"
     },
     {
       "path": "README.md",
@@ -106,13 +106,13 @@
     },
     {
       "path": "RELEASE.en.md",
-      "bytes": 71383,
-      "sha256": "2e864cea2de8baf36a80d4d3f5efc09dd9a31351549e351eba71db4529d1d0cf"
+      "bytes": 71535,
+      "sha256": "34af72cdb60eb7214a85e28c9dc3922846291bd6fd1d8aa511a083be6b301bea"
     },
     {
       "path": "RELEASE.md",
-      "bytes": 64696,
-      "sha256": "3daa374b472e4afdb24a0f5371ee48bfa77760c092d655ff62bdad1ae5f30627"
+      "bytes": 64829,
+      "sha256": "0be21ebc6a28515d3b388f217d22d0ea4f8df6d3644b235419c0fef87977ff22"
     },
     {
       "path": "RETRIEVAL.md",
@@ -951,8 +951,8 @@
     },
     {
       "path": "packages/kb-service/host-adapter.js",
-      "bytes": 16921,
-      "sha256": "43132b534569afa05d84a54227cf4e4dd1938a49ce6b11f5e166bcf7b42a6bcd"
+      "bytes": 17049,
+      "sha256": "2f239da8203129563709186072055dd69f99f27c3a117b1ffa7e3f86dd913269"
     },
     {
       "path": "packages/kb-service/host-assets.js",
@@ -963,6 +963,11 @@
       "path": "packages/kb-service/host-python.js",
       "bytes": 1920,
       "sha256": "fee3c1324505df70db8dbab1575f65b229187cfd72bbcae208d4732253dd26bc"
+    },
+    {
+      "path": "packages/kb-service/host-request-auth.js",
+      "bytes": 1211,
+      "sha256": "351e8f873b5945f00eddfd92158fe499a261d2e88219766998254785b99f3df9"
     },
     {
       "path": "packages/kb-service/host-updates.js",
@@ -1316,8 +1321,8 @@
     },
     {
       "path": "src/client/index.js",
-      "bytes": 505243,
-      "sha256": "4671a4579048ef54838084bb472bfb2bc4342c27258fafd4c4f10fdbd000fb43"
+      "bytes": 505305,
+      "sha256": "1193086ff118a08f8fb831ed1559ef1e7568eba699a4659cacbc92fd075b4a3f"
     },
     {
       "path": "src/client/knowledge-ui.css",
@@ -2401,8 +2406,8 @@
     },
     {
       "path": "src/host/index.js",
-      "bytes": 167770,
-      "sha256": "845c829b5e93bdd9e141b5b969a3d2edc087e986dd2813f4c28229c17cb82319"
+      "bytes": 167944,
+      "sha256": "14291129d21d062f7160870053ec3fee20c31a867966566c2e4ebc3cb6454b46"
     },
     {
       "path": "src/host/kbcore.js",
