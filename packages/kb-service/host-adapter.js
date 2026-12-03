@@ -88,7 +88,7 @@ export async function mountServiceHost(ctx, config, { isLiveKnowledgeGrant, gate
   const systemPrompt = ctx.get('systemPrompt')
   if (typeof systemPrompt?.context === 'function') ctx.effect(() => systemPrompt.context({ name:'kb:parse-policy', order:600, interpolate:false, text:parseRule }), 'kb-service: parse policy')
   for (const definition of definitions) {
-    const entry = { name:definition.name, description:definition.name === 'kb_parse' ? parseRule + '用 action=submit、kind=asr/ocr 和 sourcePath/sourceRef/sourceRel 提交；action=providers 查询当前设置，job/result 查看任务和结果。providerId 不能覆盖会话默认服务。' : '共享知识库服务：'+definition.name, parameters:definition.parameters,
+    const entry = { name:definition.name, description:definition.name === 'kb_parse' ? parseRule + '用 action=submit、kind=asr/ocr 和 sourcePath/sourceRef/sourceRel 提交；action=providers 查询当前设置，job/result 查看任务和结果。providerId 不能覆盖会话默认服务。' : definition.description ?? '共享知识库服务：'+definition.name, parameters:definition.parameters,
       output:{schema:definition.outputSchema,render:(_args,value)=>[{type:'text',text:JSON.stringify(value)}]},
       isConcurrencySafe:()=>false,
       async execute(input,exec) {const invoke=async()=>{const target=desktopLinks?.clientForAgent(exec?.agent);if(target===null)return {ok:false,reason:'HOST_UNAVAILABLE'};return routing.run(target??primaryClient,async()=>{
