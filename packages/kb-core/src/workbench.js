@@ -91,7 +91,13 @@ export function createWorkbench({ stateDir, getCore, getParsing = () => null, ge
   const indexCompletedArchive = async b => {
     invalidatePolicyCaches()
     const result = await b.core.maintainIndex({ expectedKbId: b.st.kbId })
-    if (!result.ok) throw fail(result.reason || 'INDEX_REBUILD_FAILED', result.detail || result.reason)
+    if (!result.ok) {
+      const error = fail(result.reason || 'INDEX_REBUILD_FAILED', result.detail || result.reason)
+      if (result.needsConfirmation) Object.assign(error, {
+        needsConfirmation: true, confirmationToken: result.confirmationToken, oldCount: result.oldCount, newCount: result.newCount,
+      })
+      throw error
+    }
     await relations(await binding(b.st.kbId), { force: true }); await retrieval.automatic()
   }
   const upgrades=createSystemUpgrades({binding,catalog:async()=>Object.entries(TEMPLATES).map(([name,content])=>({path:'_模板/'+name,content,version:VERSION})),runtime:getUpgradeContext,retrieval,now})
@@ -508,7 +514,11 @@ export function createWorkbench({ stateDir, getCore, getParsing = () => null, ge
         indexSync = { ok: true }
       } catch (error) {
         indexSync = { ok: false, reason: error.code || 'INDEX_SYNC_FAILED', detail: error.message }
-        log('warn', '收件箱已登记，索引同步未完成：' + indexSync.reason)
+        if (error.needsConfirmation) {
+          const { confirmationToken, oldCount, newCount } = error
+          Object.assign(indexSync, { needsConfirmation: true, confirmationToken, oldCount, newCount,
+            detail: `${error.message}。请用 kb_check 核对差异，用户确认后再提交确认令牌` })
+        } else log('warn', '收件箱已登记，索引同步未完成：' + indexSync.reason)
       }
       return { ok: true, ...result, indexSync }
     }

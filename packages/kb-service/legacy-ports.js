@@ -11,7 +11,11 @@ export function createLegacyPorts({kernel,kbId,root,maintenance,changeMaintenanc
   if(a.op==='index-maintenance.status'){const s=await kernel.core.status();return {ok:true,enabled:(await kernel.core.getConfig()).autoIndex!==false,scheduler:maintenance()?.status(),maintenance:kernel.core.maintenanceStatus(),kbId,index:s.index};}
   if(a.op==='index-maintenance.configure'){const r=await kernel.core.setConfig({autoIndex:a.enabled===true});changeMaintenance(a.enabled===true);return r;}
   if(a.op==='index-snapshots')return kernel.core.indexSnapshots({restore:a.restore,expectedKbId:kbId});
-  if(a.op==='index-rebuild'){const result=await kernel.core.maintainIndex({full:true,expectedKbId:kbId,expectedRevision:a.expectedRevision,confirmDrop:a.confirmDrop});return {ok:result.ok,result,error:result.ok?undefined:result.detail??result.reason};}
+  if(a.op==='index-rebuild'){
+   const result=await kernel.core.maintainIndex({full:true,expectedKbId:kbId,expectedRevision:a.expectedRevision,confirmDrop:a.confirmDrop});
+   if(result.ok)maintenance()?.resume();
+   return {ok:result.ok,result,error:result.ok?undefined:result.detail??result.reason};
+  }
   if(['setup','bind','probe-folder'].includes(a.op)){if(path.resolve(a.path??a.kbPath??root).toLowerCase()!==root.toLowerCase())throw error('BINDING_CHANGED','共库连接绑定当前库；切换库需重新建立该库连接，未切换或改动其他库');return {ok:true,result:{ok:true,bound:true,kbId,kbPath:root,action:'already-bound'},folder:{path:root,kind:'knowledge-base'}};}
   throw error('CAPABILITY_UNSUPPORTED');
  };

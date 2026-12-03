@@ -6,6 +6,12 @@
 
 **Plugin 3.1.7 and desktop client 2.0.3 · 2026-12-03.**
 
+## 2026-12-03 · Confirmation and retry after a large index drop
+
+When the index loses a significant share of its entries, `kb_check` returns the diff, entry counts, and a confirmation token. After reviewing the changes, the user can retry with `confirmDrop` in embedded or shared mode. The inbox keeps the completed archive receipt and reports that index confirmation is pending. A successful confirmation preserves a snapshot of the old index and resumes background maintenance. With `recover=true`, the recovery queue is consumed after the index is written. A repeated request for the same pending index change logs the guard warning once.
+
+Focused Windows regression checks cover the shared-service inbox, invalid and stale tokens, snapshot preservation, and the recovery queue. The revised plugin 3.1.7 build includes this fix.
+
 ## 2026-12-03 · Plugin 3.1.7 · Search results and Host authentication
 
 Full-text search hits carried internal placeholders such as `text: undefined`. The embedded plugin and shared service now use the same code to construct the `kb_search` JSON response, preserving titles, paths, snippets, revisions, and coverage notes. A focused Windows regression test used real Markdown and verified that both matching and empty results survive a lossless JSON round trip. Plugin 3.1.7 includes this fix.

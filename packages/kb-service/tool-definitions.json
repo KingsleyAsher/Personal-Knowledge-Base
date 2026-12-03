@@ -504,6 +504,7 @@
   },
   {
     "name": "kb_check",
+    "description": "检查知识库并报告索引差异与缺陷。recover=true 时在成功写入索引后消费 recover-todo。如果返回 indexWriteBlocked，请向用户报告条目降幅并核对差异，用户确认后用该结果的 confirmationToken 作为 confirmDrop 重试。",
     "parameters": {
       "type": "object",
       "additionalProperties": false,
@@ -513,6 +514,10 @@
         },
         "recover": {
           "type": "boolean"
+        },
+        "confirmDrop": {
+          "type": "string",
+          "description": "用户确认本次索引降幅后，填入 indexWriteBlocked.confirmationToken"
         }
       }
     },

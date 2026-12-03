@@ -1,3 +1,7 @@
+## 2026-12-03 · Revised plugin 3.1.7 build · Index rebuild confirmation
+
+When the index loses many entries, `kb_check` returns the diff and a confirmation token. After reviewing the changes, pass `confirmDrop` to rebuild the index and resume background maintenance. The rebuild preserves a snapshot of the old index. With `recover: true`, recovery records are cleared after the index is written. The inbox retains completed archive receipts and reports pending confirmation.
+
 ## 2026-12-03 · Plugin 3.1.7 · Search results and Host authentication
 
 Fixes `value is not lossless JSON` when `kb_search` finds matches in DSH. Windows regression tests used Markdown files to verify lossless JSON round trips for both matching and empty results.

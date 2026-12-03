@@ -33,7 +33,16 @@ test('large drops preserve original index, exact confirmation permits safe repla
   for(let i=0;i<6;i++)await unlink(path.join(f.library,`note-${i}.md`))
   const refused=await f.core.maintainIndex({full:true});assert.equal(refused.reason,'index-drop-confirmation');assert.deepEqual(await readFile(f.index),before)
   assert.equal((await f.core.maintainIndex({confirmDrop:'wrong'})).ok,false)
-  const result=await f.core.maintainIndex({confirmDrop:refused.confirmationToken});assert.equal(result.ok,true);assert.equal(result.entries,19)
+  assert.equal((await readFile(f.core.paths.logFile,'utf8')).match(/reason=index-drop-confirmation/g)?.length,1)
+  await writeFile(path.join(f.library,'note-10.md'),'# Changed after review')
+  const blocked=await f.core.checkEntry({rebuild:true,confirmDrop:refused.confirmationToken})
+  assert.equal(blocked.indexWritten,false);assert.equal(blocked.indexWriteBlocked.needsConfirmation,true)
+  assert.notEqual(blocked.indexWriteBlocked.confirmationToken,refused.confirmationToken)
+  assert.deepEqual(await readFile(f.index),before)
+  const result=await f.core.checkEntry({rebuild:true,confirmDrop:blocked.indexWriteBlocked.confirmationToken})
+  assert.equal(result.indexWritten,true);assert.equal(result.counts.entries,19)
+  const backup=(await f.core.indexSnapshots()).snapshots[0]
+  assert.deepEqual(await readFile(path.join(path.dirname(f.index),'snapshots',backup.name)),before)
   for(let i=0;i<5;i++){await writeFile(path.join(f.library,'note-10.md'),'# Change '+i);assert.equal((await f.core.maintainIndex()).ok,true)}
   const list=await f.core.indexSnapshots();assert.equal(list.snapshots.length,3)
   const primary=await readFile(path.join(f.library,'note-10.md'))

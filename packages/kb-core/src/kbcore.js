@@ -1480,6 +1480,11 @@ export function createCore(cfg, logger) {
     return { state: res.state, entries: [] }
   }
 
+  let lastBlockedIndexDrop
+  function indexDropDetails(error) {
+    return { reason: error.code, needsConfirmation: true, confirmationToken: error.confirmationToken, oldCount: error.oldCount, newCount: error.newCount }
+  }
+
   async function writeIndex(conf, entries, options = {}) {
     const payload = { generatedAt: nowIso(), meta: await indexMetaOf(conf, entries), entries }
     const root = kbRootOf(conf)
@@ -1492,13 +1497,20 @@ export function createCore(cfg, logger) {
     if (disk.error || disk.fingerprint !== fingerprintOf(entries)) throw Object.assign(new Error('扫描期间文件发生变化或不可读，旧索引已保留'), { code: 'source-unstable' })
     const old = await readIndexState(indexPath(root))
     if (old.state === 'ok' && Array.isArray(old.value?.entries) && typeof old.value.meta?.kbId === 'string' && old.value.meta.kbId.trim() && old.value.meta.kbId !== payload.meta.kbId) throw Object.assign(new Error('索引知识库身份不匹配'), { code: 'index-kbid-mismatch' })
-    const oldCount = Array.isArray(old.value?.entries) ? old.value.entries.filter(e => e && typeof e.path === 'string').length : 0
+    const oldEntries = Array.isArray(old.value?.entries) ? old.value.entries.filter(e => e && typeof e.path === 'string') : []
+    const oldCount = oldEntries.length
     const drop = oldCount - entries.length
-    const token = sha12(Buffer.from(JSON.stringify([old.value?.meta?.fingerprint, payload.meta.fingerprint, oldCount, entries.length])))
     const nextPaths = new Set(entries.map(e => e.path)), known = new Set(options.knownRemovedPaths || [])
-    const onlyKnownRemovals = known.size > 0 && (old.value?.entries || []).filter(e => e && typeof e.path === 'string' && !nextPaths.has(e.path)).every(e => known.has(e.path))
-    if ((oldCount > 0 && !entries.length || oldCount >= 20 && drop / oldCount >= .2) && options.confirmDrop !== token && !onlyKnownRemovals) {
-      throw Object.assign(new Error('条目数量明显下降，已保留旧索引；请核对差异后确认'), { code: 'index-drop-confirmation', confirmationToken: token, oldCount, newCount: entries.length })
+    const onlyKnownRemovals = known.size > 0 && oldEntries.every(e => nextPaths.has(e.path) || known.has(e.path))
+    if ((oldCount > 0 && !entries.length || oldCount >= 20 && drop / oldCount >= .2) && !onlyKnownRemovals) {
+      const token = sha12(Buffer.from(JSON.stringify([root, payload.meta.kbId, payload.meta.excludes, old.value?.generatedAt, fingerprintOf(oldEntries), payload.meta.fingerprint, oldCount, entries.length])))
+      if (options.confirmDrop !== token) {
+        if (lastBlockedIndexDrop !== token) {
+          lastBlockedIndexDrop = token
+          await writeLog('warn', `索引待确认 reason=index-drop-confirmation oldCount=${oldCount} newCount=${entries.length}`)
+        }
+        throw Object.assign(new Error('条目数量明显下降，已保留旧索引；请核对差异后确认'), { code: 'index-drop-confirmation', confirmationToken: token, oldCount, newCount: entries.length })
+      }
     }
     if (options.snapshot !== false && old.state === 'ok' && validIndexPayload(old.value) && old.value.meta?.kbId === payload.meta.kbId) {
       const directory = path.join(path.dirname(indexPath(root)), 'snapshots')
@@ -1513,6 +1525,7 @@ export function createCore(cfg, logger) {
       const current = await getConfigFresh(), live = await diskFingerprint(conf, true)
       if (kbRootOf(current) !== root || current.revision !== conf.revision || live.error || live.fingerprint !== payload.meta.fingerprint) throw Object.assign(new Error('提交前资料或配置已改变，旧索引已保留'), { code: 'source-unstable' })
     } })
+    lastBlockedIndexDrop = undefined
     indexCache.delete(indexPath(root)); ioMetrics.indexCommits++
     return payload
   }
@@ -1605,8 +1618,10 @@ export function createCore(cfg, logger) {
         if (mode !== 'unchanged') await writeLog('info', `索引维护 ${mode} entries=${entries.length} added=${diff.added.length} removed=${diff.removed.length} changed=${diff.changed.length}`)
         return { ok: true, execution: 'ok', indexWritten: mode !== 'unchanged', mode, entries: entries.length, diff, ...maintenanceState }
       } catch (e) {
-        maintenanceState = { ...maintenanceState, state: 'failed', reason: e.code || 'maintenance-failed', detail: e.message, confirmationToken: e.confirmationToken, oldCount: e.oldCount, newCount: e.newCount }
-        await writeLog('warn', `索引维护未替换旧索引 reason=${maintenanceState.reason}`)
+        const blocked = e.code === 'index-drop-confirmation'
+        maintenanceState = { ...maintenanceState, state: 'failed', reason: e.code || 'maintenance-failed', detail: e.message,
+          ...(blocked ? indexDropDetails(e) : { needsConfirmation: undefined, confirmationToken: undefined, oldCount: undefined, newCount: undefined }) }
+        if (!blocked) await writeLog('warn', `索引维护未替换旧索引 reason=${maintenanceState.reason}`)
         return { ok: false, ...maintenanceState, indexPreserved: true }
       }
     })) } finally { await releaseConfigLock(configLock.token) }
@@ -2250,7 +2265,7 @@ export function createCore(cfg, logger) {
   }
 
   // ── 检查（R2：走同一把库级锁；R4：扫描不完整不覆盖完整索引）─────────
-  async function checkLocked(conf) {
+  async function checkLocked(conf, { confirmDrop, recover } = {}) {
     const root = kbRootOf(conf)
     const health = await healthOf(conf)
     // 一次读取、一个快照（旧实现 readIndex + indexFreshness 各读一遍）
@@ -2284,7 +2299,7 @@ export function createCore(cfg, logger) {
       // 故这里不再产生 noId 缺陷（见 PATCH-NOTES-派生id.md）。
       if (parsed.valid === false) defects.push({ kind: 'frontmatter', path: entry.path, detail: parsed.reason ?? 'frontmatter 非法' })
     }
-    for (const p0 of removed) defects.push({ kind: 'missingFile', path: p0, detail: '上一次索引里有、现在磁盘上没有（意外缺失或用户删除，需人工确认）' })
+    for (const p0 of removed) defects.push({ kind: 'missingFile', path: p0, detail: '上一次索引里有、本次扫描未纳入，请核对文件及检索排除范围' })
     for (const err of fresh.scanErrors) defects.push({ kind: 'scanError', path: '-', detail: err })
     // P1-D：索引过期单独记为缺陷（kbId/排除规则/格式/内容指纹任一不符）
     if (!freshness.fresh && snap.state === 'ok') {
@@ -2296,15 +2311,22 @@ export function createCore(cfg, logger) {
     let indexWriteBlocked
     if (fresh.scanErrors.length === 0) {
       try {
-        await writeIndex(conf, fresh.entries)
+        await writeIndex(conf, fresh.entries, { confirmDrop })
         indexWritten = true
       } catch (error) {
         if (error.code !== 'index-drop-confirmation') throw error
-        indexWriteBlocked = { reason: error.code, oldCount: error.oldCount, newCount: error.newCount }
-        defects.push({ kind: error.code, path: toPosix(path.relative(root, indexPath(root))), detail: error.message })
+        indexWriteBlocked = indexDropDetails(error)
+        defects.push({ kind: error.code, path: toPosix(path.relative(root, indexPath(root))), detail: `${error.message}。用户确认后，用 kb_check 的 confirmDrop 参数提交 indexWriteBlocked.confirmationToken` })
       }
     } else defects.push({ kind: 'index-not-written', path: '-.kbmeta/index', detail: `扫描不完整（${fresh.scanErrors.length} 处错误），已保留旧索引、未覆盖；恢复记录不删除` })
-    if (!indexWritten && existsSync(path.join(root, '.kbmeta', 'recover-todo.log'))) {
+    let recovery
+    const todo = path.join(root, '.kbmeta', 'recover-todo.log')
+    if (recover) {
+      if (!existsSync(todo)) recovery = { ok: true, consumed: 0 }
+      else if (indexWritten) recovery = await consumeRecoverTodo(todo)
+      else recovery = { ok: false, consumed: 0, kept: true, ...(indexWriteBlocked ?? { reason: 'scan-incomplete', scanErrors: fresh.scanErrors }) }
+    }
+    if (!indexWritten && !indexWriteBlocked && existsSync(todo)) {
       await writeLog('warn', '索引未写入：recover-todo 保留待下次消费')
     }
 
@@ -2321,6 +2343,7 @@ export function createCore(cfg, logger) {
       ...(indexWritten ? { rebuiltAt: nowIso() } : {}),
       indexWritten,
       ...(indexWriteBlocked ? { indexWriteBlocked } : {}),
+      ...(recovery ? { recover: recovery } : {}),
       // 语义保持 P1 原样：index.fresh 反映**本次检查开始时**的新鲜度；
       // 本次是否已重建看 indexWritten / rebuiltAt（不要用"重建后状态"掩盖过期事实）
       index: { fresh: freshness.fresh, reason: freshness.reason, detail: freshness.detail ?? '' },
@@ -2329,25 +2352,28 @@ export function createCore(cfg, logger) {
     return result
   }
 
-  async function check(args) {
+  async function check(args = {}) {
     const gate = await configGate()
     if (!gate.ok) {
-      return { ok: false, execution: 'error', quality: 'unknown', defects: [], reason: gate.refusal.reason, detail: gate.refusal.detail }
+      return { ok: false, execution: 'error', quality: 'unknown', defects: [], reason: gate.refusal.reason, detail: gate.refusal.detail,
+        ...(args.recover ? { recover: { ...gate.refusal, consumed: 0 } } : {}) }
     }
     const conf = gate.conf
     const root = kbRootOf(conf)
     // R2：维护性写入（rebuild）必须与 create/update 共用同一把锁，否则会覆盖对方刚写的索引
-    return withLock(root, () => withKbLock(root, 'check', () => checkLocked(conf)))
+    return withLock(root, () => withKbLock(root, 'check', () => checkLocked(conf, args)))
   }
 
   /** 公开检查入口（含 recover）：工具与自检共用同一条路径，避免"测的不是跑的" */
   async function checkEntry(args = {}) {
-    if (args && args.recover) {
-      const drained = await drainRecoverTodo()
-      const result = await check({ ...args, rebuild: true })
-      return { ...result, recover: drained }
-    }
     return check(args ?? {})
+  }
+
+  async function consumeRecoverTodo(file) {
+    const lines = (await readFile(file, 'utf8')).split('\n').filter(Boolean)
+    await rm(file, { force: true })
+    await writeLog('info', `recover-todo 已消费 ${lines.length} 条并重建索引`)
+    return { ok: true, consumed: lines.length }
   }
 
   /** 已持锁版本的恢复消费（公开入口与自动消费者共用，避免两处逻辑漂移） */
@@ -2355,22 +2381,19 @@ export function createCore(cfg, logger) {
     const root = kbRootOf(conf)
     const file = path.join(root, '.kbmeta', 'recover-todo.log')
     if (!existsSync(file)) return { ok: true, consumed: 0 }
-    const lines = (await readFile(file, 'utf8')).split('\n').filter(Boolean)
     let rebuilt
     try {
       rebuilt = await reindexLocked(conf)
     } catch (error) {
       if (error.code !== 'index-drop-confirmation') throw error
-      return { ok: false, consumed: 0, kept: true, reason: error.code }
+      return { ok: false, consumed: 0, kept: true, ...indexDropDetails(error) }
     }
     if (rebuilt.ok === false) {
       // 扫描不完整：保留旧索引与恢复记录，等下次再消费（不假装恢复成功）
       await writeLog('warn', `恢复未完成：扫描不完整（${(rebuilt.scanErrors ?? []).length} 处错误），索引与恢复记录均保留`)
       return { ok: false, consumed: 0, kept: true, reason: rebuilt.reason, scanErrors: rebuilt.scanErrors ?? [] }
     }
-    await rm(file, { force: true })
-    await writeLog('info', `recover-todo 已消费 ${lines.length} 条并重建索引`)
-    return { ok: true, consumed: lines.length }
+    return consumeRecoverTodo(file)
   }
 
   async function drainRecoverTodo() {

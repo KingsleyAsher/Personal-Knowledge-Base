@@ -306,7 +306,11 @@ export async function startService({ library, privateDir, python, sources = {}, 
       connection.subscribed = true
       return { bootId, seq: sequence, events: a.afterSeq == null ? [] : ring.filter(x => x.seq > a.afterSeq).map(x=>eventFor(x,caller)) }
     }
-    if(call.method==='host.tool')return toolRouter(a,{...caller,operationId:call.operationId})
+    if(call.method==='host.tool'){
+      const result = await toolRouter(a, {...caller,operationId:call.operationId})
+      if (a.name === 'kb_check' && a.input?.confirmDrop && result.indexWritten) maintenance?.resume()
+      return result
+    }
     if (call.method === 'adapter.dispatch') {
       const operation = a.operation
       if (operation?.owner&&!operation.op?.startsWith('onboarding.') || operation?.caller || operation?.roles) throw error('BAD_REQUEST')

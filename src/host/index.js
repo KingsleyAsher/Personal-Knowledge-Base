@@ -1043,11 +1043,11 @@ let parsingService = null
       },
       {
         name: 'kb_check',
-        description: '检查知识库：先取旧索引快照，再报"增/删/改"差异与缺陷（缺文件、缺字段、非法 frontmatter、扫描错误）。execution（能否完整扫描）与 quality（内容是否干净）分开报。recover=true 时消费 recover-todo 并重建索引。',
+        description: '检查知识库并报告索引差异与缺陷。recover=true 时在成功写入索引后消费 recover-todo。如果返回 indexWriteBlocked，请向用户报告条目降幅并核对差异，用户确认后用该结果的 confirmationToken 作为 confirmDrop 重试。',
         parameters: {
           type: 'object',
           additionalProperties: false,
-          properties: { rebuild: { type: 'boolean' }, recover: { type: 'boolean' } },
+          properties: { rebuild: { type: 'boolean' }, recover: { type: 'boolean' }, confirmDrop: { type: 'string', description: '用户确认本次索引降幅后，填入 indexWriteBlocked.confirmationToken' } },
         },
         output: {
           schema: { type: 'object', additionalProperties: true, properties: { execution: { type: 'string' }, quality: { type: 'string' }, defects: { type: 'array', items: { type: 'object', additionalProperties: true } } }, required: ['execution', 'quality'] },
@@ -1056,14 +1056,20 @@ let parsingService = null
             const head = `检查：execution=${v.execution} quality=${v.quality} healthy=${v.healthy}(${v.healthReason}) 条目=${v.counts?.entries} 缺陷=${v.defects.length}`
             const diff = `差异：新增 ${v.diff?.added?.length ?? 0} / 删除 ${v.diff?.removed?.length ?? 0} / 修改 ${v.diff?.changed?.length ?? 0}`
             const list = v.defects.slice(0, 12).map((d) => `  · [${d.kind}] ${d.path} — ${d.detail}`)
-            return text([head, diff, ...list].join('\n'))
+            const blocked = v.indexWriteBlocked
+            const confirmation = blocked ? [`旧索引已保留，条目从 ${blocked.oldCount} 降至 ${blocked.newCount}。核对差异并请用户确认后，重试 kb_check，confirmDrop=${blocked.confirmationToken}`] : []
+            return text([head, diff, ...confirmation, ...list].join('\n'))
           },
         },
         isConcurrencySafe: () => false,
         async execute(args) {
-          // 与自检共用同一条路径：recover 的前置闸门在 drainRecoverTodo 里
           try {
-            return await core.checkEntry(args ?? {})
+            const result = await core.checkEntry(args ?? {})
+            if (result.indexWritten && args?.confirmDrop) {
+              indexMaintainer?.resume()
+              overviewCache.value = null
+            }
+            return result
           } catch (error) {
             return { ok: false, execution: 'error', quality: 'unknown', defects: [], reason: error.code || 'CHECK_FAILED', detail: error.message }
           }

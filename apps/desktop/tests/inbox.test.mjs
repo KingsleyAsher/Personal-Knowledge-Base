@@ -57,6 +57,7 @@ test('inbox shared source, policy and DSH conversation bridge',async()=>{
    const completed=await hcall('host.tool',input,{requestId});
    assert.equal(completed.ok,true);assert.equal(completed.capture.status,'done');
    assert.equal(completed.indexSync.ok,false);assert.equal(completed.indexSync.reason,'index-drop-confirmation');
+   assert.equal(completed.indexSync.needsConfirmation,true);assert.ok(completed.indexSync.confirmationToken);
    assert.deepEqual(await hcall('host.tool',input,{requestId}),completed);
    const state=JSON.parse(await readFile(path.join(library,'.kbmeta/shared-state.json'),'utf8'));
    assert.equal(state.captures.find(row=>row.path===source)?.entryPath,entryPath);
@@ -65,9 +66,18 @@ test('inbox shared source, policy and DSH conversation bridge',async()=>{
    const report=await selfCheck({recover:true});
    assert.equal(report.execution,'ok');assert.equal(report.quality,'fail');assert.equal(report.indexWritten,false);
    assert.equal(report.indexWriteBlocked.reason,'index-drop-confirmation');
+   assert.equal(report.indexWriteBlocked.confirmationToken,completed.indexSync.confirmationToken);
    assert.equal(report.diff.removed.filter(file=>file.includes('drop-fixture-')).length,seeds.length);
    assert.equal(report.recover.kept,true);assert.equal(await readFile(queue,'utf8'),'{}\n');
    assert.deepEqual(await readFile(index),before);
+   const refused=await selfCheck({recover:true,confirmDrop:'wrong'});
+   assert.equal(refused.indexWritten,false);assert.equal(refused.recover.kept,true);
+   assert.deepEqual(await readFile(index),before);
+   const confirmed=await selfCheck({recover:true,confirmDrop:report.indexWriteBlocked.confirmationToken});
+   assert.equal(confirmed.indexWritten,true);assert.deepEqual(confirmed.recover,{ok:true,consumed:1});
+   await assert.rejects(readFile(queue),{code:'ENOENT'});
+   assert.equal(JSON.parse(await readFile(index,'utf8')).entries.length,report.indexWriteBlocked.newCount);
+   assert.equal(await readFile(path.join(library,source),'utf8'),'Synthetic archive');
   });
   await writeFile(path.join(run,'result.json'),JSON.stringify({passed:true,checks,syntheticOnly:true,dsh:'mock Host UI and mock model catalog; no real model or installed Host run'},null,2));console.log('EVIDENCE',path.join(run,'result.json'));
  }finally{stop?.();reader?.close();host?.close();desktop?.close();await service?.close();}
