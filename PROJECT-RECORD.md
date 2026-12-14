@@ -6,6 +6,12 @@
 
 **插件 3.1.7，客户端 2.0.3 · 2026-12-03。**
 
+## 2026-12-14 · 等待 `systemPrompt` 就绪后再注册待办纪律段
+
+DSH 0.3.0-rc.1 组合时 `systemPrompt` 可能晚于本插件就绪，`apply()` 里直接读取会得到 `undefined`，注册 `todo:lifecycle` 段时抛出 `TypeError: Cannot read properties of undefined (reading 'section')`，并且该段提示不会注入。现在改用 `ctx.inject(['systemPrompt'], …)`，服务就绪后再注册 section，其余生命周期逻辑不变。
+
+Windows 定向验证：DSH 0.3.0-rc.1 下组合告警由 1 条降为 0 条，`todo:lifecycle` 正常出现在系统提示中，`kb_status` 仍返回初始化成功、健康正常、索引可用。本修复纳入下一个修订构建。
+
 ## 2026-12-03 · 索引条目大幅减少后的确认重试
 
 `kb_check` 在索引条目显著减少时返回差异、条目数和确认令牌。用户核对后可用 `confirmDrop` 重试，内嵌与共享模式均支持。收件箱保留已完成的归档回执，并返回索引待确认状态。确认成功后保留旧索引快照并恢复后台维护，带 `recover=true` 时在写入成功后消费恢复队列。同一待确认的索引变化只记录一次保护告警。
