@@ -6,6 +6,12 @@
 
 **Plugin 3.1.7 and desktop client 2.0.3 · 2026-12-03.**
 
+## 2026-12-14 · Wait for `systemPrompt` before registering the todo discipline section
+
+DSH 0.3.0-rc.1 can mount `systemPrompt` after this plugin activates. Reading the service directly in `apply()` then returned `undefined`, so registering the `todo:lifecycle` section threw `TypeError: Cannot read properties of undefined (reading 'section')` and the section text was never injected. The plugin now uses `ctx.inject(['systemPrompt'], …)` and registers the section once the service is ready; the rest of the lifecycle logic is unchanged.
+
+Focused Windows verification: on DSH 0.3.0-rc.1 the composition warning drops from one to zero, `todo:lifecycle` appears in the system prompt again, and `kb_status` still reports a successful initialization, a healthy library, and a usable index. The fix is included in the next revision build.
+
 ## 2026-12-03 · Confirmation and retry after a large index drop
 
 When the index loses a significant share of its entries, `kb_check` returns the diff, entry counts, and a confirmation token. After reviewing the changes, the user can retry with `confirmDrop` in embedded or shared mode. The inbox keeps the completed archive receipt and reports that index confirmation is pending. A successful confirmation preserves a snapshot of the old index and resumes background maintenance. With `recover=true`, the recovery queue is consumed after the index is written. A repeated request for the same pending index change logs the guard warning once.
