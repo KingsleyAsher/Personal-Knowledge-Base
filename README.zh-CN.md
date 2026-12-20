@@ -1,6 +1,10 @@
-# 个人知识库 · 插件与客户端
+<p align="center">
+  <img src="src/client/capture-icon-192.png" alt="知识库图标" width="112" height="112">
+</p>
 
-**语言 / Language:** [English](README.md) · [简体中文](README.zh-CN.md)
+<h1 align="center">个人知识库 · 插件与客户端</h1>
+
+<p align="center"><strong>语言 / Language:</strong> <a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a></p>
 
 > **当前版本**为插件 3.1.8 和客户端 2.0.3。插件兼容 DeepSeek Harness 0.3，并修复共享服务启动时的竞争问题。客户端安装器未签名，需空目录安装。
 

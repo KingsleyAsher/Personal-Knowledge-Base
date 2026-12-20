@@ -1,6 +1,10 @@
-# Personal Knowledge Base · Plugin and Desktop Client
+<p align="center">
+  <img src="src/client/capture-icon-192.png" alt="Knowledge Base icon" width="112" height="112">
+</p>
 
-**语言 / Language:** [English](README.md) · [简体中文](README.zh-CN.md)
+<h1 align="center">Personal Knowledge Base · Plugin and Desktop Client</h1>
+
+<p align="center"><strong>语言 / Language:</strong> <a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a></p>
 
 > **Plugin 3.1.8** adds DeepSeek Harness 0.3 compatibility and shared-service startup race recovery. Desktop client 2.0.3 is available as an unsigned installer.
 
