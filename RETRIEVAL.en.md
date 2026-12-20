@@ -1,8 +1,10 @@
-# Hybrid Full-Text and Vector Retrieval · 2.1.3
+# Hybrid Full-Text and Vector Retrieval
 
 [English](RETRIEVAL.en.md) · [简体中文](RETRIEVAL.md)
 
-## 2.3.0 in development: exclude materials from indexing
+> Current release: plugin **3.1.8** / client **2.0.3**. The following preserves the retrieval notes and stage history starting from 2.1.3.
+
+## Exclude materials from indexing
 
 The Inbox's **Awaiting organization** area supports excluding individual materials or batches from indexing; this option is off by default. Unarchived originals are not included in full-text, vector, or relationship indexes. Archived materials can be switched from their details view. When exclusion is enabled, the original, registered parsing products, and archived notes move together into **Excluded from index**, retaining their existing classifications under that section. Newly parsed text is saved under its **Parsed files** subfolder. Materials can still be opened directly and can be given to the model selected by the user for the current organization task.
 

@@ -2,9 +2,13 @@
 
 [English](PROJECT-RECORD.en.md) · [简体中文](PROJECT-RECORD.md)
 
-<!-- project-record-version: 3.1.6 -->
+<!-- project-record-version: 3.1.8 -->
 
-**Source versions: plugin 3.1.6 / client 2.0.3 · Updated 2026-11-27.**
+**Source versions: plugin 3.1.8 / client 2.0.3 · Updated 2026-12-20.**
+
+## 2026-12-20 · Plugin 3.1.8 · Shared core compatibility with DeepSeek Harness 0.3 and startup recovery
+
+Client 2.0.3 is unchanged; the shared core and service update with plugin 3.1.8 to support DeepSeek Harness 0.3 request admission, model catalog and file-open APIs. They also fix the transient `ready.json` rename race during shared-service startup, relaunch a detached service that exits before becoming ready, and fall back to an ephemeral clipper port when the recorded port is unavailable. The client installer and local UI are unchanged. See the [unified project record](../../PROJECT-RECORD.en.md) and [plugin 3.1.8 notes](../releases/plugin-3.1.8.en.md).
 
 ## 2026-11-27 · Client 2.0.3 · File tree session cache
 

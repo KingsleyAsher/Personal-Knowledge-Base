@@ -1,3 +1,9 @@
+## Client 2.0.3 / Plugin 3.1.8 (2026-12-20)
+
+The client 2.0.3 installer is unchanged. The shared service ships with plugin 3.1.8, adding DeepSeek Harness 0.3 compatibility and fixing the `ready.json` rename race, automatic relaunch after an early service exit, and clipper port fallback. See [client 2.0.3 notes](../releases/client-2.0.3.en.md) and [plugin 3.1.8 notes](../releases/plugin-3.1.8.en.md).
+
+Current client release notes: [Client 2.0.3 · File tree and patrol performance](../releases/client-2.0.3.en.md). Current paired plugin notes: [Plugin 3.1.8](../releases/plugin-3.1.8.en.md). The historical log below is retained in its original language.
+
 ## 插件 2.5.3 / 客户端 1.1.1（2026-11-07）
 
 本次统一发布此前本地交付的原件索引架构及后续修正，两端继续使用同一共享内核与服务，独立安装、独立版本。
