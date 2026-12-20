@@ -1,5 +1,7 @@
 # Personal Knowledge Base · Plugin and Desktop Client
 
+**语言 / Language:** [English](README.md) · [简体中文](README.zh-CN.md)
+
 > **Plugin 3.1.8** adds DeepSeek Harness 0.3 compatibility and shared-service startup race recovery. Desktop client 2.0.3 is available as an unsigned installer.
 
 > **Update recovery patch:** fixes abandoned prepared receipts. An already blocked older updater needs the [one-time safe recovery](docs/UPDATE-RECOVERY.en.md) before a normal update.
@@ -13,8 +15,6 @@
 
 > **2.4.3 can update directly.** Use [manual recovery instructions](docs/UPDATE-RECOVERY.md) only after an upgrade error; no preliminary transition package is required for the normal path.
 
-
-[English](README.md) · [简体中文](README.zh-CN.md)
 
 **Personal-Knowledge-Base is the single maintained repository for the DSH knowledge-base plugin and standalone desktop client.** They share a core, contracts and library service while retaining independent installations and versions.
 
