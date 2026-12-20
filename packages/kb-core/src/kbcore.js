@@ -26,7 +26,7 @@ import {catalogActive,readCatalog,refreshCatalog,classifyOriginal} from './file-
 import { CLASSIFICATION_VERSION } from './file-classification.js'
 
 // 版本单一来源：package.json 的 version 必须与此一致（详见 INSTALL 说明）
-export const VERSION = '3.1.7'
+export const VERSION = '3.1.8'
 
 export const REQUIRED_FIELDS = ['title', 'type', 'tags', 'status', 'updated']
 export const SCHEMA_VERSION = 1
@@ -457,6 +457,7 @@ export function createCore(cfg, logger) {
 
   let config = null
   let configHealth = { ok: true, state: 'unloaded', detail: '' }
+  let loadedConfigLog = null
   const locks = new Map()
   const indexCache = createByteCache({ maxBytes: 64 * 1024 * 1024, maxEntries: 4, sizeOf: v => v.bytes * 4 + 512 })
   const indexPending = new Map(), diskPending = new Map(), validPayloads = new WeakSet()
@@ -601,7 +602,11 @@ export function createCore(cfg, logger) {
         if (seeded !== null) config.privateDirs = seeded
       }
       configHealth = { ok: true, state: 'loaded', detail: '' }
-      await writeLog('info', `配置从磁盘载入 revision=${config.revision ?? '-'} kbPath=${config.kbPath}`)
+      const logKey = `${config.revision ?? '-'}\0${config.kbPath ?? ''}`
+      if (loadedConfigLog !== logKey) {
+        loadedConfigLog = logKey
+        await writeLog('info', `配置从磁盘载入 revision=${config.revision ?? '-'} kbPath=${config.kbPath}`)
+      }
       return config
     }
     if (disk.state === 'corrupt' || disk.state === 'unreadable') {

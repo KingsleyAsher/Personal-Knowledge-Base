@@ -2,9 +2,43 @@
 
 [English](PROJECT-RECORD.en.md) · [简体中文](PROJECT-RECORD.md)
 
-<!-- project-record-version: 3.1.7 -->
+<!-- project-record-version: 3.1.8 -->
 
-**Plugin 3.1.7 and desktop client 2.0.3 · 2026-12-03.**
+**Plugin 3.1.8 and desktop client 2.0.3 · 2026-12-20.**
+
+## 2026-12-20 · Plugin 3.1.8 · DeepSeek Harness 0.3 compatibility and shared-service startup recovery
+
+Formal release of plugin 3.1.8 (desktop client 2.0.3 unchanged), consolidating the December 19–20 DSH 0.3 compatibility and shared-service startup fixes:
+
+- DeepSeek Harness 0.3.0-rc.4 compatibility: parse and todo rule prompts register after `systemPrompt` is ready; Host request authentication calls `connection.admit()` through the injected `connection.authentication`; public capture, static assets, PDF.js, and clip routes declare anonymous access while the plugin validates clip origin and pairing tokens itself; the shared bridge falls back to `modelController.catalog()` and `desktopFiles.open()`; the knowledge preset drops the removed subagent-list tool row and enables subagent model selection.
+- Declares `engines.dsh: ">=0.1.1-0 <0.4.0-0"`; repeated status polling no longer writes the config-loaded log line every second.
+- Fixes the `ready.json` rename race during shared-service startup: `atomic()` retries with exponential backoff on `EPERM`/`EACCES`/`EBUSY`/`ENOTEMPTY` when a concurrent reader holds the destination, and on final failure closes the service and releases its owner record and clip port; the clipper falls back to an ephemeral loopback port when its recorded port is unavailable; the launcher relaunches a detached service that exits before publishing `ready.json` within a bounded number of attempts.
+- The release archive, release manifest, `SHA256SUMS`, update parts, website download, and npm package `@kingsleyasher/dsh-knowledge-base@3.1.8` all build from the same 3.1.8 source. The existing npm 3.1.7 is the old December 3 build, and npm does not allow overwriting a version, so this fix is published as 3.1.8.
+
+## 2026-12-20 · Plugin 3.1.7 revision build (build 5fdc5336620f574a): shared-service startup race recovery
+
+- `kb-service/io.js`'s `atomic()` now keeps the old file intact and retries the rename with exponential backoff (up to 8 attempts) on Windows when a concurrent reader of the destination (for example the Host polling `ready.json`) causes `EPERM`, `EACCES`, `EBUSY`, or `ENOTEMPTY`. A transient handle conflict no longer aborts shared-service startup. `main.js` explicitly closes the service and releases its owner record and port if publishing `ready.json` ultimately fails.
+- The clipper falls back to an ephemeral loopback port when its recorded port returns `EACCES`, `EPERM`, or `EADDRINUSE` (for example an occupied or system-reserved port).
+- `kb-service/runtime.js` watches the detached worker: if it exits before publishing `ready.json` (for example after a failed startup write), the launcher retries a bounded number of times (3) instead of waiting for the stale service timeout. Normal connection and upgrade handoff paths are unchanged.
+- Verification: new tests cover `atomic` succeeding while the destination handle is held for 250 ms and clipper fallback on an unavailable port. A real `connectRuntime` integration test held `ready.json` for 7 seconds; the first launch failed, the launcher relaunched automatically, and the connection succeeded after release (`ready:true`). The revised build is synchronized to `知识库产品-3.1.7` and the profile dependency, lockfile, and installed copy; this is a local revision build, not a new formal GitHub release.
+
+## 2026-12-20 · Plugin 3.1.7 revision build (build 983bfba87ff7f64f): DSH version declaration and config-log deduplication
+
+- `package.json` now declares `engines.dsh: ">=0.1.1-0 <0.4.0-0"`, so the DSH loader can warn about or reject future incompatible hosts; the real DSH 0.3.0-rc.4 composition check passes.
+- `kb-core`'s `loadConfig()` writes the "配置从磁盘载入" info line only on first load or when `revision` or `kbPath` changes, removing the once-per-second duplicate caused by status polling. The `kb_search` "部分来源已改变，请重新检索" notice remains a deliberate safety guard when a source file no longer matches its indexed snapshot, not an index failure.
+- Regression assertions cover the version declaration and log deduplication; 56 focused Node checks pass. The revised package, paired profile dependency/lockfile, and installed plugin copy use build 983bfba87ff7f64f and take effect after DeepSeek Harness is fully exited and reopened. This is a local revision build, not a new formal GitHub release.
+
+## 2026-12-19 · DeepSeek Harness 0.3.0-rc.4 compatibility
+
+Fixed several incompatibilities after the DSH 0.3 update:
+
+- The `todo-lifecycle` and shared-mode parse-policy prompt sections now register through `ctx.inject` once the `systemPrompt` service is available, instead of throwing `Cannot read properties of undefined (reading 'section')` during activation. All 16 tools and the flow hint register in embedded and shared modes.
+- Host request authentication now calls `connection.admit()` from a fiber that injected `connection` and `connection.authentication`, while keeping the legacy `requestRejection()` fallback. Settings, workbench, event-stream, and upgrade-status routes no longer return `HOST_AUTH_UNAVAILABLE` (503).
+- Quick-capture pages, their static assets, and the browser-extension clip route explicitly declare `auth: 'anonymous'`; the clip path is served through `webserver/request` so it reaches the plugin's own origin and pairing-token checks before DSH 0.3's default source fence. `/kb-core/clip` again rejects unpaired extensions itself.
+- The shared host bridge falls back to `modelController.catalog()` when `sessionController.modelCatalog()` is absent and to `desktopFiles.open()` when `openWorkspacePath()` is absent. Embedded workbench file actions accept both APIs, and injected scopes for session/skill calls include the sibling services those methods read.
+- The bundled knowledge preset drops the removed `@deepseek-ai/dsh-tool-subagent-control/list-agents` subpath row and the obsolete `backgroundMode` field, and enables subagent model selection as in the new standard preset. Knowledge-preset sessions create successfully again.
+
+Verification: an isolated DSH home running the real DeepSeek Harness 0.3.0-rc.4 booted test profiles in embedded and shared modes. Plugin activation, 16/16 tool registration, HTTP 200 on `/kb-core/api` and `/kb-core/workbench-events`, knowledge-base and settings UI rendering, public quick-capture access, extension clip reaching its pairing check, knowledge-preset session creation, shared-bridge registration and model catalog reads, and flow delegation through the model check all passed. The 19 focused Node regression tests pass; the full Node suite has 299 passing, 2 skipped, and 10 failures that are pre-existing environment failures (missing historical `dist/` archives or external network downloads). The real desktop window and real model answers were not verified.
 
 ## 2026-12-03 · Confirmation and retry after a large index drop
 

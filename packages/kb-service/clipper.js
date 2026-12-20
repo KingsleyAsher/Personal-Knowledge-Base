@@ -10,6 +10,6 @@ export async function startClipper({privateDir,dispatch}){
   catch(e){json(res,e.code==='CLIPPER_UNAUTHORIZED'?401:400,{ok:false,error:e.code?e.message:'剪藏未完成，请重试'});}
  });
  const listen=p=>new Promise((resolve,reject)=>{server.once('error',reject);server.listen(p,'127.0.0.1',()=>{server.removeListener('error',reject);resolve();});});
- try{await listen(Number.isInteger(prior?.port)?prior.port:0);}catch(e){if(e.code!=='EADDRINUSE')throw e;await listen(0);}port=server.address().port;const endpoint='http://127.0.0.1:'+port;await atomic(file,{port,endpoint});
+ try{await listen(Number.isInteger(prior?.port)?prior.port:0);}catch(e){if(!['EADDRINUSE','EACCES','EPERM'].includes(e.code))throw e;await listen(0);}port=server.address().port;const endpoint='http://127.0.0.1:'+port;await atomic(file,{port,endpoint});
  return {endpoint,async close(){server.closeAllConnections();await new Promise(r=>server.close(r));}};
 }

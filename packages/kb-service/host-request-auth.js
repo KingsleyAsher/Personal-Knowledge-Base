@@ -1,8 +1,13 @@
+function admissionStatus(admission) {
+  if (admission?.peer) return admission.peer.principal?.kind === 'owner' ? undefined : 403
+  if (admission?.rejection === 403) return 403
+  if (admission?.rejection === 503) return 503
+  return 401
+}
+
 function rejectionStatus(connection, request) {
   if (typeof connection?.admit === 'function') {
-    const admission = connection.admit(request)
-    if (admission?.peer) return admission.peer.principal?.kind === 'owner' ? undefined : 403
-    return admission?.rejection === 403 ? 403 : 401
+    return admissionStatus(connection.admit(request))
   }
   // Older web hosts authenticate their browser session through this method.
   if (typeof connection?.requestRejection === 'function') {
@@ -13,10 +18,29 @@ function rejectionStatus(connection, request) {
 }
 
 export function withHostRequestAuth(ctx, handler) {
+  // DSH 0.3's connection.admit() reads the `connection.authentication`
+  // sub-service through the calling fiber, so it throws "cannot get property
+  // connection.authentication without inject" unless the caller injects it.
+  // Keep an injected scope for admission and fall back to the legacy path when
+  // the host does not provide that sub-service.
+  let admitScope = null
+  try {
+    if (typeof ctx.inject === 'function') {
+      // On 0.2 hosts `connection.authentication` does not exist, so this fiber
+      // simply waits; admission then falls back to the legacy method below.
+      ctx.inject(['connection', 'connection.authentication'], (scope) => {
+        admitScope = scope
+        scope.effect(() => () => { if (admitScope === scope) admitScope = null }, 'kb: connection admission scope')
+      })
+    }
+  } catch {
+    admitScope = null
+  }
   return (request, response) => {
     let status
     try {
-      status = rejectionStatus(ctx.get('connection'), request)
+      if (admitScope) status = admissionStatus(admitScope.get('connection').admit(request))
+      else status = rejectionStatus(ctx.get('connection'), request)
     } catch {
       status = 503
     }

@@ -262,9 +262,25 @@ export function apply(ctx, config) {
   let attempts = 0
   let timer = null
   let core = null
+  let hostFileActionsScope = null
+  try {
+    ctx.inject(['desktopFiles', 'fs'], scope => {
+      hostFileActionsScope = scope
+      scope.effect(() => () => { if (hostFileActionsScope === scope) hostFileActionsScope = null }, 'kb-core: desktop files scope')
+    })
+  } catch { hostFileActionsScope = null }
+  const hostFileActions = () => {
+    const controller = ctx.get('sessionController')
+    if (typeof controller?.openWorkspacePath === 'function') return controller
+    if (hostFileActionsScope) {
+      const files = hostFileActionsScope.get('desktopFiles')
+      return { canOpenWorkspacePath: () => files.canOpen?.(), openWorkspacePath: (request, signal) => files.open(request, signal) }
+    }
+    return controller ?? null
+  }
   const embeddedKernel = createEmbeddedKernel({ stateDir, config, ports: { downloadExtension: downloadBrowserExtension, getParsing: () => parsingService, getFlows: () => ensureFlowEngine(), getImports: () => importService,
     getUpgradeContext: async({retry=false}={})=>{if(retry){skillsUpgrade=bootstrapSkills(pkgRoot,log);presetUpgrade=bootstrapPreset(pkgRoot,stateResolved.profileDir,log)}const skills=await skillsUpgrade,preset=await presetUpgrade;return {version:PLUGIN_VERSION,buildId:buildInfo.buildId||'loading',runtimeId:startedAt,external:{skills,preset,conflicts:(skills.conflicts||0)+(preset.conflicts||0),needsNewSession:skills.needsNewSession,needsRestart:preset.needsRestart}}},
-    getFileActions: () => ctx.get('sessionController'), getAIWorkspace: root => flowWorkspaceManager.ensure(root),
+    getFileActions: () => hostFileActions(), getAIWorkspace: root => flowWorkspaceManager.ensure(root),
     log: (level, message) => console[level === 'warn' ? 'warn' : 'log']('[kb-workbench] ' + message) } })
   const workbench = embeddedKernel.workbench
   publishKnowledgeMemory(ctx,operation=>workbench.dispatch(operation),listener=>workbench.subscribe(ev=>{if(ev.type!=='memory-changed')listener(ev)}));
@@ -1738,7 +1754,11 @@ let parsingService = null
   // #endregion kbSummarizeRebuild
 
   if (webServer && typeof webServer.register === 'function') {
-    ctx.effect(() => webServer.register({ kind: 'exact', path: '/kb-core/collect', handler: async (req, res) => {
+    // DSH 0.3 gates every webServer route with `auth: 'required'` by default.
+    // These endpoints authenticate themselves (quick-capture origin/session or
+    // the browser extension's pairing token), so they must stay anonymous at
+    // the host gate; a missing `auth` here turns them into 401/403.
+    ctx.effect(() => webServer.register({ kind: 'exact', path: '/kb-core/collect', auth: 'anonymous', handler: async (req, res) => {
       try {
         const draft = await sharedDraft(req)
         res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' })
@@ -1746,14 +1766,14 @@ let parsingService = null
       } catch (error) { kbSendJson(res, 400, { ok: false, error: '未保存分享内容：' + error.message }) }
     } }), 'kb-workbench: mobile quick capture')
     for (const [asset, type] of [['capture.js','text/javascript'], ['capture-sw.js','text/javascript'], ['capture.css','text/css'], ['capture.webmanifest','application/manifest+json'], ['capture-icon.svg','image/svg+xml'], ['capture-icon-192.png','image/png'], ['capture-icon-512.png','image/png']]) {
-      ctx.effect(() => webServer.register({ kind: 'exact', path: '/kb-core/' + asset, handler: async (req, res) => {
+      ctx.effect(() => webServer.register({ kind: 'exact', path: '/kb-core/' + asset, auth: 'anonymous', handler: async (req, res) => {
         if (req.method !== 'GET') return kbSendJson(res, 405, { ok: false })
         res.writeHead(200, { 'content-type': type + '; charset=utf-8', 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff' })
         res.end(await readFile(path.join(pkgRoot, 'src/client', asset)))
       } }), 'kb-workbench: capture asset ' + asset)
     }
     for (const folder of ['cmaps', 'standard_fonts', 'wasm']) for (const asset of readdirSync(path.join(pkgRoot, 'src/client/pdfjs', folder))) {
-      ctx.effect(() => webServer.register({ kind: 'exact', path: '/kb-core/pdf-assets/' + folder + '/' + asset, handler: async (req, res) => {
+      ctx.effect(() => webServer.register({ kind: 'exact', path: '/kb-core/pdf-assets/' + folder + '/' + asset, auth: 'anonymous', handler: async (req, res) => {
         if (req.method !== 'GET') return kbSendJson(res, 405, { ok: false })
         res.writeHead(200, { 'content-type': asset.endsWith('.js') ? 'text/javascript' : asset.endsWith('.wasm') ? 'application/wasm' : 'application/octet-stream', 'cache-control': 'private, max-age=3600' })
         res.end(await readFile(path.join(pkgRoot, 'src/client/pdfjs', folder, asset)))
@@ -1772,7 +1792,18 @@ let parsingService = null
         return kbSendJson(res, 200, { ok: true, ...out })
       } catch (error) { return kbSendJson(res, error.code === 'CLIPPER_UNAUTHORIZED' ? 401 : 400, { ok: false, error: error.code ? error.message : '剪藏未完成，请稍后重试' }) }
     }
-    ctx.effect(() => webServer.register({ kind: 'exact', path: '/kb-core/clip', handler: clipperHandler }), 'kb-workbench: restricted browser capture')
+    ctx.effect(() => webServer.register({ kind: 'exact', path: '/kb-core/clip', auth: 'anonymous', handler: clipperHandler }), 'kb-workbench: restricted browser capture')
+    // DSH 0.3's anonymous routes still pass through the Host/Origin fence, which
+    // rejects chrome-extension:// origins before the handler can check its
+    // pairing token. Intercept this route ahead of route authorization.
+    ctx.effect(() => ctx.on('webserver/request', (req, res, next) => {
+      if (String(req.url || '').split('?')[0] !== '/kb-core/clip') return next()
+      clipperHandler(req, res).catch(error => {
+        if (!res.headersSent) kbSendJson(res, 500, { ok: false, error: '剪藏未完成，请稍后重试' })
+        else res.destroy()
+      })
+      return undefined
+    }), 'kb-workbench: browser capture middleware')
     if (path.basename(stateResolved.profileDir).toLowerCase() === 'desktop') {
       ctx.effect(() => {
         const server = createServer((req, res) => {
@@ -1792,7 +1823,7 @@ let parsingService = null
         return () => { if (server.listening) server.close() }
       }, 'kb-workbench: stable browser capture bridge')
     }
-    for (const asset of ['pdf.mjs', 'pdf.worker.mjs']) ctx.effect(() => webServer.register({ kind: 'exact', path: '/kb-core/' + (asset === 'pdf.mjs' ? 'pdfjs.mjs' : asset), handler: async (req, res) => {
+    for (const asset of ['pdf.mjs', 'pdf.worker.mjs']) ctx.effect(() => webServer.register({ kind: 'exact', path: '/kb-core/' + (asset === 'pdf.mjs' ? 'pdfjs.mjs' : asset), auth: 'anonymous', handler: async (req, res) => {
       if (req.method !== 'GET') return kbSendJson(res, 405, { ok: false })
       res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'private, max-age=3600', 'x-content-type-options': 'nosniff' })
       res.end(await readFile(path.join(pkgRoot, 'src', 'client', 'pdfjs', asset)))

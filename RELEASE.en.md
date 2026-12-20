@@ -1,3 +1,10 @@
+## 2026-12-20 · Plugin 3.1.8 · DeepSeek Harness 0.3 compatibility and shared-service startup recovery
+
+- DeepSeek Harness 0.3 compatibility: rule prompts register once `systemPrompt` is ready; Host request authentication calls `connection.admit()` through the injected `connection.authentication`; capture pages, static assets, PDF.js, and clip routes declare anonymous access under the new default authentication while the plugin validates clip origin and pairing tokens itself; the shared bridge falls back to `modelController.catalog()` and `desktopFiles.open()`; the knowledge preset drops the removed subagent-list tool row and enables subagent model selection.
+- Declares `engines.dsh: ">=0.1.1-0 <0.4.0-0"` and removes duplicate config-loaded log lines caused by status polling.
+- Fixes the `ready.json` rename race during shared-service startup: retries with exponential backoff on `EPERM`/`EACCES`/`EBUSY`/`ENOTEMPTY` when a concurrent reader holds the destination; on final failure closes the service and releases its owner record and clip port; the clipper falls back to an ephemeral loopback port when its recorded port is unavailable; the launcher automatically relaunches a detached service that exits before becoming ready.
+- These fixes ship as 3.1.8 because npm's existing 3.1.7 is the old December 3 build and npm does not allow overwriting published versions. Desktop client 2.0.3 is unchanged and does not need reinstalling.
+
 ## 2026-12-03 · Revised plugin 3.1.7 build · Index rebuild confirmation
 
 When the index loses many entries, `kb_check` returns the diff and a confirmation token. After reviewing the changes, pass `confirmDrop` to rebuild the index and resume background maintenance. The rebuild preserves a snapshot of the old index. With `recover: true`, recovery records are cleared after the index is written. The inbox retains completed archive receipts and reports pending confirmation.

@@ -2,9 +2,43 @@
 
 [English](PROJECT-RECORD.en.md) · [简体中文](PROJECT-RECORD.md)
 
-<!-- project-record-version: 3.1.7 -->
+<!-- project-record-version: 3.1.8 -->
 
-**插件 3.1.7，客户端 2.0.3 · 2026-12-03。**
+**插件 3.1.8，客户端 2.0.3 · 2026-12-20。**
+
+## 2026-12-20 · 插件 3.1.8 · 兼容 DeepSeek Harness 0.3 与共享服务启动恢复
+
+正式发布插件 3.1.8（客户端 2.0.3 保持不变），汇总 12 月 19–20 日的 DSH 0.3 兼容与共享服务启动修复：
+
+- 兼容 DeepSeek Harness 0.3.0-rc.4：解析与 todo 规则提示延迟到 `systemPrompt` 就绪后注册；宿主请求鉴权通过注入的 `connection.authentication` 调用 `connection.admit()`；公开收集、静态资源、PDF.js 与剪藏路由声明匿名访问，并由插件自行校验剪藏来源与配对令牌；共享桥接回退到 `modelController.catalog()` 与 `desktopFiles.open()`；知识库预设移除已删除的子代理列表工具行并启用子代理模型选择。
+- 声明 `engines.dsh: ">=0.1.1-0 <0.4.0-0"`；重复的状态轮询不再每秒写入「配置从磁盘载入」日志。
+- 修复共享服务启动时的 `ready.json` 重命名竞争：`atomic()` 在目标文件被并发读取造成 `EPERM`/`EACCES`/`EBUSY`/`ENOTEMPTY` 时按指数退避重试，最终失败时关闭服务并释放所有者记录与剪藏端口；剪藏端口不可用时回退临时回环端口；服务未发布 `ready.json` 即退出时由启动器在限定次数内重新拉起。
+- 发布包、发布清单、`SHA256SUMS`、更新分片、官网下载和 npm 包 `@kingsleyasher/dsh-knowledge-base@3.1.8` 均从同一份 3.1.8 源码构建。npm 上既有的 3.1.7 是 12 月 3 日旧构建，npm 不允许覆盖同版本，因此本次修复以 3.1.8 发布。
+
+## 2026-12-20 · 插件 3.1.7 修订构建（build 5fdc5336620f574a）：共享服务启动竞争恢复
+
+- `kb-service/io.js` 的 `atomic()` 在 Windows 上遇到目标文件被并发读取（如宿主轮询 `ready.json`）导致的 `EPERM` / `EACCES` / `EBUSY` / `ENOTEMPTY` 时，保持旧文件不变并按指数退避重试重命名（最多 8 次），不再让瞬时句柄冲突终止整个共享服务启动。`main.js` 在 `ready.json` 写入最终失败时显式关闭服务并释放所有者与端口。
+- 剪藏服务在记录端口返回 `EACCES`/`EPERM`/`EADDRINUSE`（例如端口被占用或被系统保留）时回退到临时回环端口。
+- `kb-service/runtime.js` 监视脱离的服务进程：若它尚未发布 `ready.json` 就退出（例如启动写入失败），在有限次数（3 次）内重新拉起，不再等待旧服务超时；正常连接和升级接管路径不变。
+- 验证：新增 `atomic` 在目标句柄被占用 250 ms 时重试成功的测试、剪藏端口不可用时回退测试；真实 `connectRuntime` 集成测试将 `ready.json` 占用 7 秒，首次启动失败后自动重新拉起并在释放后连接成功（`ready:true`）。`ready.json` 写入失败、无进程残留和重试恢复均验证通过。新构建包同步到 `知识库产品-3.1.7` 与 profile 配套依赖、lockfile 和已安装副本；该构建为本地修订包，不是新增的 GitHub 正式发布。
+
+## 2026-12-20 · 插件 3.1.7 修订构建（build 983bfba87ff7f64f）：DSH 版本声明与配置日志去重
+
+- `package.json` 新增 `engines.dsh: ">=0.1.1-0 <0.4.0-0"`，让 DSH 加载器按版本范围提示或拒绝未来不兼容宿主；真实 DSH 0.3.0-rc.4 组合校验通过，不再无提示放行不兼容版本。
+- `kb-core` 的 `loadConfig()` 仅在首次载入、`revision` 或 `kbPath` 变化时写入「配置从磁盘载入」info 日志，消除状态轮询触发的每秒重复日志。检索时的「部分来源已改变，请重新检索」保留为源文件与索引快照不一致时的安全提示，不属于索引故障。
+- 新增回归断言覆盖版本声明与日志去重；56 项定向 Node 回归通过。新构建包及配套 profile 依赖、lockfile 与已安装副本同步到 build 983bfba87ff7f64f，需在退出并重新打开 DeepSeek Harness 后加载。该构建为本地修订包，不是新增的 GitHub 正式发布。
+
+## 2026-12-19 · 兼容 DeepSeek Harness 0.3.0-rc.4
+
+修复 DSH 0.3 更新后知识库插件的多处不兼容：
+
+- `todo-lifecycle` 与共享模式解析规则提示改为在 `systemPrompt` 服务就绪后通过 `ctx.inject` 注册，不再在插件激活时抛出 `Cannot read properties of undefined (reading 'section')`；内嵌与共享模式的 16 个工具和流程入口提示可正常注册。
+- 宿主请求鉴权改为在注入 `connection` 与 `connection.authentication` 的上下文中调用 `connection.admit()`，继续兼容旧版 `requestRejection()`；设置、工作台、事件流和升级状态接口不再返回 `HOST_AUTH_UNAVAILABLE`（503）。
+- 快速收集页面、静态资源与浏览器扩展剪藏路由显式声明 `auth: 'anonymous'`，剪藏路径通过 `webserver/request` 在宿主 0.3 默认的来源检查前进入插件自身的来源与配对令牌校验；`/kb-core/clip` 恢复由插件拒绝未授权扩展。
+- 共享宿主桥接兼容 0.3：模型目录在缺少 `sessionController.modelCatalog()` 时改用 `modelController.catalog()`，本机文件操作在缺少 `openWorkspacePath()` 时改用 `desktopFiles.open()`；内嵌工作台的文件动作同样兼容两种接口；调用会话与技能接口的注入范围补齐其所需同级服务。
+- 随插件分发的知识库预设移除已删除的 `@deepseek-ai/dsh-tool-subagent-control/list-agents` 子路径行及旧 `backgroundMode` 配置，并按新版标准预设启用子代理模型选择；「知识库」预设会话可正常创建。
+
+验证：在隔离 DSH Home 中用真实 DeepSeek Harness 0.3.0-rc.4 启动测试 profile，覆盖内嵌与共享两种模式：插件激活、16/16 工具注册、`/kb-core/api` 与 `/kb-core/workbench-events` 返回 200、知识库界面与设置页渲染、公开快速收集页面可访问、扩展剪藏请求进入配对校验、知识库预设会话创建、共享桥接注册与模型目录读取、流程委派执行到模型校验阶段均通过。Node 定向回归 19 项通过；全部 Node 测试 299 通过、2 跳过，10 项失败均为工作区缺少 `dist/` 历史安装包或需要外网下载的既有测试，与本次修改无关。真实桌面窗口与真实模型回答未验证。
 
 ## 2026-12-03 · 索引条目大幅减少后的确认重试
 

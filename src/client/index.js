@@ -4647,11 +4647,12 @@ body:not([data-ds-dark-theme]) .kbm option{background:#fff;color:#0f1115}
     }
     // END GENERATED TODO LIFECYCLE UI
 
-    const RELEASE_VERSION = '3.1.7'
+    const RELEASE_VERSION = '3.1.8'
     const RELEASE_NOTICE_STATE_KEY = 'dsh-kb-release-state'
     // Keep shipped releases for summaries of versions skipped during this upgrade.
     // Patch-only installs stay quiet; unread older notes do not widen the range.
     const RELEASE_NOTICES = [
+      {version:'3.1.8',items:['兼容 DeepSeek Harness 0.3：规则提示、宿主鉴权、公开收集与剪藏路由、模型目录与文件操作及知识库预设恢复正常。','修复共享服务启动时的 ready.json 重命名竞争；服务异常退出后自动重新拉起，剪藏端口不可用时回退临时端口。']},
       {version:'3.1.7',items:['修复 DSH 中 kb_search 命中正文时的 JSON 校验错误。','知识库设置和事件接口先验证 DSH 宿主身份。']},
       {version:'3.1.6',items:['修复收件箱归档已完成却返回结果未知的问题，回执同时显示索引同步状态。','自检在索引降幅触发保护时报告扫描差异与原因，并保留旧索引。']},
       {version:'3.1.4',items:['修复 OCR 服务保存失败时只显示 HTTP 400，显示具体的配置校验原因。']},

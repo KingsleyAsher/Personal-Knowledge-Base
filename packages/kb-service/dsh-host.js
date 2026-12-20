@@ -4,12 +4,26 @@ import {INBOX_FLOW} from '../kb-core/src/inbox-flow.js';
 import {relayDshStream,chatHistoryFrame} from './dsh-stream-relay.js';
 import {setTimeout as delay} from 'node:timers/promises';
 
-// Adapted to the installed DSH 0.2.1-rc.5 SessionController schemas. The Host
-// owns sessions, model credentials and streaming; no conversation DB is copied.
+// DSH 0.2.1-rc.5 SessionController schemas plus 0.3.0 fallbacks (model catalog on
+// modelController, native file opening on desktopFiles). The Host owns sessions,
+// model credentials and streaming; no conversation DB is copied.
 export function createDshHostPort({ctx,workspace,libraryRoot,send,ownsSession=()=>true,onSessionCreated=async()=>{}}){
  const controller=()=>ctx.get('sessionController'),follows=new Map(),snapshots=new Map(),created=new Set(),canceled=new Set();let modelCache,modelExpires=0;
  const signal=()=>AbortSignal.timeout(15000);
- function assertReady(){const c=controller();if(!c?.create||!c?.prompt||!c?.follow||!c?.modelCatalog)throw Error('当前 DSH 未提供所需会话接口');return c;}
+ // 0.3 splits two capabilities onto sibling services. They must be read from a
+ // fiber that injected them, or Cordis refuses the service's own property reads.
+ let modelControllerScope=null,desktopFilesScope=null;
+ for(const [name,deps,assign,clear] of [
+  ['modelController',['modelController','llm','agentDefaultModel'],s=>{modelControllerScope=s},s=>{if(modelControllerScope===s)modelControllerScope=null}],
+  ['desktopFiles',['desktopFiles','fs'],s=>{desktopFilesScope=s},s=>{if(desktopFilesScope===s)desktopFilesScope=null}],
+ ]){try{if(typeof ctx.inject==='function')ctx.inject(deps,scope=>{assign(scope);scope.effect(()=>()=>clear(scope),'kb: '+name+' scope')})}catch{}}
+ function assertReady(){const c=controller();if(!c?.create||!c?.prompt||!c?.follow)throw Error('当前 DSH 未提供所需会话接口');return c;}
+ async function modelCatalog(){const c=controller();if(typeof c?.modelCatalog==='function')return c.modelCatalog();if(modelControllerScope)return modelControllerScope.get('modelController').catalog();throw Error('当前 DSH 未提供模型目录接口');}
+ async function openPath(request){
+  const c=controller();if(typeof c?.openWorkspacePath==='function')return c.openWorkspacePath(request,signal());
+  if(desktopFilesScope)return desktopFilesScope.get('desktopFiles').open(request,signal());
+  throw Error('当前 DSH 未提供本机文件操作接口');
+ }
  function visibleIds(){const registry=ctx.get('workspaceRegistry'),registered=registry?.list()?.find(w=>w.id===workspace.workspaceId),archived=new Set(registry?.archivedSessionIds??[]);return new Set((registered?.sessionIds??[]).filter(id=>!archived.has(id)&&ownsSession(id)));}
  function allowed(id){if(!visibleIds().has(id))throw Object.assign(Error('会话已删除、归档或不属于知识库工作区'),{code:'FORBIDDEN'});}
  function withTurnState(sessionId,frame){
@@ -67,7 +81,7 @@ export function createDshHostPort({ctx,workspace,libraryRoot,send,ownsSession=()
  }
  return {
   ready(){try{assertReady();return true}catch{return false}},
-  async models(){if(modelCache&&Date.now()<modelExpires)return modelCache;const result=await assertReady().modelCatalog();modelCache=result;modelExpires=Date.now()+10000;return result;},
+  async models(){if(modelCache&&Date.now()<modelExpires)return modelCache;const result=await modelCatalog();modelCache=result;modelExpires=Date.now()+10000;return result;},
   async inbox(task){
    const catalog=await this.models(),routes=catalog.groups.flatMap(g=>g.models.filter(m=>m.reasoning?.efforts?.some(e=>e.id==='high')).map(m=>({provider:g.id,model:m.id,reasoningEffort:'high'})));
    const execution=task.execution??routes[0];if(!execution||!routes.some(r=>r.provider===execution.provider&&r.model===execution.model))throw Error('整理收件箱需要支持 High 的可用模型');
@@ -109,7 +123,7 @@ export function createDshHostPort({ctx,workspace,libraryRoot,send,ownsSession=()
     if(a.beforeSeq!=null)return {...chatHistoryFrame(await c.page({address:{kind:'session',sessionId:a.sessionId},throughSeq:cut,beforeSeq:a.beforeSeq,maxMessages:a.limit},signal())),cursor:cut};
     return {records:current.records,hasMore:current.hasMore,cursor:cut,projections:current.projections,turnState:current.turnState,assistantStream:current.assistantStream};
    }
-   if(method==='file.open')return c.openWorkspacePath(a,signal());
+   if(method==='file.open')return openPath(a);
    if(method==='flow.delegate'){
     const checkCanceled=()=>{if(canceled.has(taskId))throw Object.assign(Error('流程已取消'),{code:'CANCELED'});};checkCanceled();const result=await create(taskId);checkCanceled();await select(result.sessionId,a.execution);checkCanceled();await prompt(result.sessionId,a.task,taskId);
     const resolved=await c.resolveAgent(result.sessionId);if(resolved.error)throw resolved.error;await resolved.agent.whenIdle();checkCanceled();const s=await snapshot(result.sessionId,100);

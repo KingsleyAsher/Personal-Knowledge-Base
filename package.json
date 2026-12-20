@@ -1,9 +1,12 @@
 {
   "name": "@local/dsh-knowledge-base",
-  "version": "3.1.7",
+  "version": "3.1.8",
   "description": "个人知识工作台：可控隐私、首次设置、目录地图、快速收集、阅读摘录、引用问答与按需备份。",
   "icon": "./src/client/capture-icon.svg",
   "type": "module",
+  "engines": {
+    "dsh": ">=0.1.1-0 <0.4.0-0"
+  },
   "main": "./src/host/index.js",
   "exports": {
     ".": "./src/host/index.js",

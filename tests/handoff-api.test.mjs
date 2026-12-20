@@ -126,3 +126,35 @@ test('host admission precedes settings reads, writes, handoff responses and even
   assert.equal(unavailable.headers.get('cache-control'), 'no-store')
   assert.deepEqual(calls, ['GET', 'POST', 'fixture setting', 'subscribe', 'GET'])
 })
+
+test('DSH 0.3 admission runs through a fiber that injected connection.authentication', async t => {
+  const scoped = {
+    admit(request) {
+      if (request.headers.cookie === 'fixture=owner') return { peer: { principal: { kind: 'owner' } } }
+      if (request.headers.cookie === 'fixture=other') return { peer: { principal: { kind: 'other' } } }
+      return { rejection: 401 }
+    },
+  }
+  const raw = { admit() { throw Error('cannot get property "connection.authentication" without inject') } }
+  let injected = null
+  const ctx = {
+    get: name => name === 'connection' ? raw : undefined,
+    inject(deps, callback) {
+      injected = deps
+      callback({ get: name => name === 'connection' ? scoped : undefined, effect: () => {} })
+      return Promise.resolve()
+    },
+  }
+  const handler = withHostRequestAuth(ctx, (_req, response) => response.end('ok'))
+  assert.deepEqual(injected, ['connection', 'connection.authentication'])
+  const server = http.createServer(handler)
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => new Promise(resolve => server.close(resolve)))
+  const url = `http://127.0.0.1:${server.address().port}/kb-core/api`
+  assert.equal((await fetch(url)).status, 401)
+  assert.equal((await fetch(url, { headers: { cookie: 'fixture=other' } })).status, 403)
+  const ok = await fetch(url, { headers: { cookie: 'fixture=owner' } })
+  assert.equal(ok.status, 200)
+  assert.equal(await ok.text(), 'ok')
+})

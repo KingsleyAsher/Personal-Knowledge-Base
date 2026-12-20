@@ -37,11 +37,18 @@ export async function mountServiceHost(ctx, config, { isLiveKnowledgeGrant, gate
   });
   const ownerFor=id=>sessionOwners[id]&&sessionOwners[id]!==primaryId?sessionOwners[id]:undefined;
   const workspaceManager=createFlowWorkspaceManager({getRegistry:()=>controllerScope.get('workspaceRegistry'),isolated:true,displayName:'知识库客户端',singleName:true});
-  let nativeBridge,desktopLinks,bridgeTimer,bridgeError='',controllerScope
+  let nativeBridge,desktopLinks,bridgeTimer,bridgeError='',controllerScope,desktopFilesScope
   const sharedStatus=async()=>({...await client.call('host.tool',{name:'kb_status',input:{}}),serviceRuntimeVersion:(await client.call('service.health')).coreVersion,build,runtimeMode:'service',inboxServerManaged:!!nativeBridge,dshConnection:{controller:!!controllerScope,error:bridgeError}})
+  // DSH 0.3 hosts expose native file actions through desktopFiles.open(); keep
+  // the injected scope alive so calling into it satisfies Cordis' inject check.
+  ctx.inject(['desktopFiles','fs'],scope=>{desktopFilesScope=scope;scope.effect(()=>()=>{if(desktopFilesScope===scope)desktopFilesScope=null},'kb-service: desktop files scope')})
   let starting=false
   async function ensureBridge(){if(starting||nativeBridge||!controllerScope)return;starting=true;try{const s=await sharedStatus(),workspace=await workspaceManager.ensure(library);nativeBridge=startDshHostBridge({client,ctx:controllerScope,workspace,ensureWorkspace:()=>workspaceManager.ensure(library),ownsSession:id=>!sessionOwners[id]||sessionOwners[id]===primaryId,onSessionCreated:id=>recordSession(primaryId,id),libraryRoot:s.kbPath,label:'DSH · '+path.basename(profileDir??'当前 Host'),onError:e=>{bridgeError=e.code??e.message;}});bridgeError=''}catch(e){if(bridgeError!==e.message)console.warn('[kb-service] DSH bridge pending:',e.message);bridgeError=e.message;}finally{starting=false}}
-  ctx.inject(['sessionController','workspaceRegistry','llm'],scope=>{controllerScope=scope;void ensureBridge();desktopLinks=startDesktopHostLinks({ctx:scope,python,connectRuntime,startBridge:startDshHostBridge,primaryRoot:library,ownerFor,recordSession,workspaceFor:()=>workspaceManager.ensure(library),onLibraryEvent:notifyMemory,onError:e=>{bridgeError=e.code??e.message;}});scope.effect(()=>()=>{void desktopLinks?.dispose();nativeBridge?.dispose();nativeBridge=null;controllerScope=null},'kb-service: detach native Host')})
+  const hasService=name=>{try{return ctx.get(name)!==undefined}catch{return false}}
+  const extraInject=['remoteAccess','agentDefaultModel','sessionQuery','workingDirectory','desktopFiles','modelController','fs'].filter(hasService)
+  // DSH 0.3 sessionController and sessionSkillCatalog methods read these sibling
+  // services through the caller's fiber, so inject them together with the base set.
+  ctx.inject(['sessionController','workspaceRegistry','llm',...extraInject],scope=>{controllerScope=scope;void ensureBridge();desktopLinks=startDesktopHostLinks({ctx:scope,python,connectRuntime,startBridge:startDshHostBridge,primaryRoot:library,ownerFor,recordSession,workspaceFor:()=>workspaceManager.ensure(library),onLibraryEvent:notifyMemory,onError:e=>{bridgeError=e.code??e.message;}});scope.effect(()=>()=>{void desktopLinks?.dispose();nativeBridge?.dispose();nativeBridge=null;controllerScope=null},'kb-service: detach native Host')})
   bridgeTimer=setInterval(()=>void ensureBridge(),1000);bridgeTimer.unref?.();void ensureBridge()
   ctx.effect(()=>()=>{clearInterval(bridgeTimer);nativeBridge?.dispose()},'kb-service: native DSH bridge')
   publishKnowledgeMemory(ctx,(operation,context)=>{
@@ -85,8 +92,9 @@ export async function mountServiceHost(ctx, config, { isLiveKnowledgeGrant, gate
   const tools = ctx.get('tools')
   if (!tools) throw Error('Host tools service is required')
   const parseRule = 'OCR / ASR 必须使用 kb_parse，服务选择以当前设置为准，优先于所有记忆中的偏好或旧脚本。默认服务缺少 API 配置、凭据、额度、连接失败或部分失败时必须停止，向用户说明服务和具体错误并询问修复配置还是切换服务；未经用户本次明确同意，禁止自动切换本机模型、其他云端、脚本或 HTTP。默认值只能由用户在解析设置页修改。仅用户本次明确指定外部方式才执行该次例外，例外不延续。'
-  const systemPrompt = ctx.get('systemPrompt')
-  if (typeof systemPrompt?.context === 'function') ctx.effect(() => systemPrompt.context({ name:'kb:parse-policy', order:600, interpolate:false, text:parseRule }), 'kb-service: parse policy')
+  const registerParsePolicy = scope => scope.effect(() => scope.get('systemPrompt').context({ name:'kb:parse-policy', order:600, interpolate:false, text:parseRule }), 'kb-service: parse policy')
+  if (typeof ctx.get('systemPrompt')?.context === 'function') registerParsePolicy(ctx)
+  else ctx.inject(['systemPrompt'], registerParsePolicy)
   for (const definition of definitions) {
     const entry = { name:definition.name, description:definition.name === 'kb_parse' ? parseRule + '用 action=submit、kind=asr/ocr 和 sourcePath/sourceRef/sourceRel 提交；action=providers 查询当前设置，job/result 查看任务和结果。providerId 不能覆盖会话默认服务。' : definition.description ?? '共享知识库服务：'+definition.name, parameters:definition.parameters,
       output:{schema:definition.outputSchema,render:(_args,value)=>[{type:'text',text:JSON.stringify(value)}]},
@@ -131,7 +139,7 @@ export async function mountServiceHost(ctx, config, { isLiveKnowledgeGrant, gate
         if(body.op==='updates.status')return send(res,200,await updates.status())
         if(body.op==='updates.prepare')return send(res,200,await updates.prepare(body))
         if(body.op==='pick-dir'){const cap=ctx.get('directoryPicker')?.capability();if(cap?.kind!=='native'||!cap.pick)return send(res,200,{ok:false,reason:'no-directory-picker'});const path=await cap.pick(AbortSignal.timeout(300000));return send(res,200,{ok:true,path,canceled:!path});}
-        if(body.op==='atlas.file-action'){const f=await client.call('desktop.stat',{path:body.path}),s=await sharedStatus(),c=controllerScope?.get('sessionController');if(!c?.openWorkspacePath)throw Error('DSH 本机文件操作未连接');return send(res,200,{ok:true,...await c.openWorkspacePath({path:path.join(s.kbPath,f.path),action:body.action},AbortSignal.timeout(15000))});}
+        if(body.op==='atlas.file-action'){const f=await client.call('desktop.stat',{path:body.path}),s=await sharedStatus(),c=controllerScope?.get('sessionController'),open=typeof c?.openWorkspacePath==='function'?(req,sig)=>c.openWorkspacePath(req,sig):desktopFilesScope?(req,sig)=>desktopFilesScope.get('desktopFiles').open(req,sig):null;if(!open)throw Error('DSH 本机文件操作未连接');return send(res,200,{ok:true,...await open({path:path.join(s.kbPath,f.path),action:body.action},AbortSignal.timeout(15000))});}
         if(body.op==='status') return send(res,200,{ok:true,status:await sharedStatus()})
         const inbox=await inboxHost(body);if(inbox)return send(res,200,inbox)
         if(body.op==='index.policy.set')return send(res,200,await client.call('policy.setIndexExcluded',{paths:body.paths??[body.path],excluded:body.excluded,expectedRevision:body.expectedPolicyRevision},{requestId:body.requestId??randomUUID()}))

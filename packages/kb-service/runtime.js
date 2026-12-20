@@ -98,8 +98,29 @@ async function bootstrapRuntime({library,home=defaultServiceHome(),python='pytho
    const marker=await readJson(path.join(identity.root,'.desktop-preview.json'),null),managed=await readJson(path.join(identity.root,'.kbmeta/service-mode.json'),null);
    if(!managed&&!(allowFreshSynthetic&&marker?.synthetic===true)&&!await freshShared())throw error('RECOVERY_REQUIRED','已有知识库需先完成可审阅的共库迁移；未自动切换旧插件写入者。');
    const configurationPath=path.join(privateDir,'launch.json');await atomic(configurationPath,{library:identity.root,privateDir,python,sources,recoverOwner:true,idleMs:30000,...(await freshShared()&&freshPolicy?{freshPolicy}:{}),...(candidateRoot?{desktopRoot:await realpath(candidateRoot)}:{})});
-   await launchService({configurationPath,logDirectory:privateDir,node});
-   while(Date.now()<until){const live=await connect();if(live){client=live.client;break;}await pause(100);}
+   // The detached worker can die before publishing ready.json (for example a
+   // transient rename conflict or a port conflict). Watch its owner record and
+   // relaunch a bounded number of times instead of waiting for a stale process.
+   let launches=0
+   while(Date.now()<until&&!client&&launches<3){
+    launches++
+    const previousOwner=await readJson(ownerFile,null).catch(()=>null)
+    await launchService({configurationPath,logDirectory:privateDir,node});
+    const launched=Date.now();let nextCheck=launched+1500
+    while(Date.now()<until){
+     const live=await connect();if(live){client=live.client;break}
+     if(Date.now()>=nextCheck){
+      nextCheck=Date.now()+500
+      const current=await readJson(ownerFile,null).catch(()=>null)
+      const changed=JSON.stringify(current)!==JSON.stringify(previousOwner)
+      if(changed&&(!current||await native(python,'birth',{pid:current.pid})!==current.birth))break
+      if(!changed&&Date.now()-launched>5000)break
+     }
+     await pause(100)
+    }
+    if(client)break
+    if(launches<3)await pause(500)
+   }
   }
   if(!client)throw occupied?error('STATE_BUSY','旧知识库服务仍在处理任务或退出中，暂未接管'):error('HOST_UNAVAILABLE','本地知识库服务启动超时，未启用第二个写入者');
   if(!(await client.call('service.health')).active){

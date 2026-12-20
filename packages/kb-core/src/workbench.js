@@ -577,11 +577,13 @@ export function createWorkbench({ stateDir, getCore, getParsing = () => null, ge
     }
     if (args.op === 'atlas.file-action') {
       const file = relativePath(args.path); assertVisible(b, file)
-      const abs = await safePath(b.root, file), actions = getFileActions()
+      const abs = await safePath(b.root, file), actions = getFileActions(), legacy = typeof actions?.openWorkspacePath === 'function', modern = typeof actions?.open === 'function'
       if (!['open', 'reveal'].includes(args.action)) throw fail('BAD_FILE_ACTION', '文件操作无效')
-      if (!actions || typeof actions.openWorkspacePath !== 'function' || !actions.canOpenWorkspacePath?.()) throw fail('FILE_ACTION_UNAVAILABLE', '宿主不支持系统文件操作，请复制路径后打开')
+      // DSH 0.2 exposed this through sessionController.openWorkspacePath; DSH 0.3
+      // moved it to desktopFiles.open() with canOpen(). Accept both shapes.
+      if (!actions || !(legacy ? actions.canOpenWorkspacePath?.() : modern && actions.canOpen?.())) throw fail('FILE_ACTION_UNAVAILABLE', '宿主不支持系统文件操作，请复制路径后打开')
       const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 15000)
-      try { return { ok: true, ...await actions.openWorkspacePath({ path: abs, action: args.action }, controller.signal) } }
+      try { const run = legacy ? actions.openWorkspacePath.bind(actions) : actions.open.bind(actions); return { ok: true, ...await run({ path: abs, action: args.action }, controller.signal) } }
       finally { clearTimeout(timer) }
     }
     if (args.op === 'atlas.relations') return { ok: true, ...await relations(b, args) }

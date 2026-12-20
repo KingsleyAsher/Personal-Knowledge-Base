@@ -85,3 +85,26 @@ test('viewOf preserves all five progress states and never mutates synthetic todo
     assert.deepEqual(viewOf(todos, running, waiting).map(item => item.status), ['completed', 'in_progress', 'pending'])
   }
 })
+
+test('todo lifecycle defers its system prompt section when DSH 0.3 has not exposed systemPrompt yet', async () => {
+  const { apply: applyTodoLifecycle } = await import('../src/host/todo-lifecycle.js')
+  let deferred = null
+  const ctx = {
+    get: () => undefined,
+    inject(deps, callback) { deferred = { deps, callback } },
+    effect(fn) { return fn() },
+    on() { return () => {} },
+  }
+  applyTodoLifecycle(ctx)
+  assert.deepEqual(deferred.deps, ['systemPrompt'])
+  assert.equal(typeof deferred.callback, 'function')
+  const sections = []
+  const scope = {
+    get: () => ({ section: section => { sections.push(section); return () => {} } }),
+    effect(fn) { return fn() },
+  }
+  deferred.callback(scope)
+  assert.equal(sections.length, 1)
+  assert.equal(sections[0].name, 'todo:lifecycle')
+  assert.equal(sections[0].order, 850)
+})
