@@ -8,3 +8,5 @@
 - 桌面客户端配套插件清单同步为 3.2.0；客户端 2.0.3 保持不变，无需重装。
 
 发布制品：`local-dsh-knowledge-base-3.2.0.tgz`、`release-manifest-v2.json`、`SHA256SUMS`，发布至 GitHub Release（`v3.2.0`）与 npm `@kingsleyasher/dsh-knowledge-base@3.2.0`；构建号 `eaaf78692508e06c`（以 `release-manifest-v2.json` 为准）。客户端保持 2.0.3，无需重装。
+
+**升级入口：** 仓库 https://github.com/KingsleyAsher/Personal-Knowledge-Base · 发布包 https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases/download/v3.2.0/local-dsh-knowledge-base-3.2.0.tgz · npm 安装命令 `npm install @kingsleyasher/dsh-knowledge-base@3.2.0` · DSH CLI `dsh plugin --profile desktop add @kingsleyasher/dsh-knowledge-base@3.2.0`（profile 名按实际环境替换）。

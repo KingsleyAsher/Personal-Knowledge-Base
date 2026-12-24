@@ -6,6 +6,11 @@
 
 **Plugin 3.2.0 and desktop client 2.0.3 · 2026-12-24.**
 
+## 2026-12-24 · Documentation update · Affected-version notices and install commands
+
+- Added affected-version notices at the top of the plugin 3.1.8, 3.1.9, and 3.2.0 release notes and in the DeepSeek Harness 0.4 upgrade guide: 3.1.8 is rejected by the DSH 0.4 compatibility check, 3.1.9 cannot cross the package rename automatically, and older versions on DSH 0.3 also need the one-time manual transition; library and configuration preservation are noted.
+- Each notice provides the repository URL, the 3.2.0 release archive URL, the npm install command `npm install @kingsleyasher/dsh-knowledge-base@3.2.0`, and the DSH CLI command `dsh plugin --profile desktop add @kingsleyasher/dsh-knowledge-base@3.2.0`; the README adds an affected-version table. Published 3.1.8/3.1.9/3.2.0 installers and npm packages are unchanged.
+
 ## 2026-12-24 · Documentation update · DeepSeek Harness 0.4 upgrade guide
 
 - Added the Chinese and English [DeepSeek Harness 0.4 upgrade guide](docs/DSH-0.4-UPGRADE.en.md) with the compatibility matrix, preparation, steps to remove the old plugin and install 3.2.0 once, FAQ, and data-preservation notes.

@@ -8,3 +8,5 @@ Date: 2026-12-24.
 - The desktop companion plugin identity matches 3.2.0; desktop client 2.0.3 is unchanged and does not need reinstalling.
 
 Release artifacts: `local-dsh-knowledge-base-3.2.0.tgz`, `release-manifest-v2.json`, `SHA256SUMS`, published to GitHub Release (`v3.2.0`) and npm `@kingsleyasher/dsh-knowledge-base@3.2.0`; build ID `eaaf78692508e06c` (recorded in `release-manifest-v2.json`). Desktop client 2.0.3 is unchanged and does not need reinstalling.
+
+**Upgrade entry points:** Repository https://github.com/KingsleyAsher/Personal-Knowledge-Base · release archive https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases/download/v3.2.0/local-dsh-knowledge-base-3.2.0.tgz · npm install command `npm install @kingsleyasher/dsh-knowledge-base@3.2.0` · DSH CLI `dsh plugin --profile desktop add @kingsleyasher/dsh-knowledge-base@3.2.0` (replace the profile name as needed).

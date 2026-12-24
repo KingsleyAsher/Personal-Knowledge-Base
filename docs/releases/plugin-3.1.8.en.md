@@ -1,5 +1,11 @@
 # Plugin 3.1.8 · DeepSeek Harness 0.3 compatibility and shared-service startup recovery
 
+> **Affected-version notice:** 3.1.8 **does not support DeepSeek Harness 0.4.0-alpha.1**. DSH 0.4 rejects this version at load time through `engines.dsh`, so neither the plugin code nor its built-in updater runs and it cannot auto-update to 3.2.0. On DSH 0.3, 3.1.8 also cannot cross the package rename automatically because its updater recognizes only the old name `@local/dsh-knowledge-base`. Remove the old plugin and install 3.2.0 once manually; libraries, configuration, and parsing state are preserved.
+>
+> Repository: [KingsleyAsher/Personal-Knowledge-Base](https://github.com/KingsleyAsher/Personal-Knowledge-Base) · Release archive: [local-dsh-knowledge-base-3.2.0.tgz](https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases/download/v3.2.0/local-dsh-knowledge-base-3.2.0.tgz) · npm package: [`@kingsleyasher/dsh-knowledge-base@3.2.0`](https://www.npmjs.com/package/@kingsleyasher/dsh-knowledge-base)
+>
+> npm install command: `npm install @kingsleyasher/dsh-knowledge-base@3.2.0` · DSH CLI install into the `desktop` profile: `dsh plugin --profile desktop add @kingsleyasher/dsh-knowledge-base@3.2.0` (replace the profile name as needed). See the [DeepSeek Harness 0.4 upgrade guide](../DSH-0.4-UPGRADE.en.md) for full steps.
+
 Date: 2026-12-20.
 
 - DeepSeek Harness 0.3 compatibility: rule prompts register once `systemPrompt` is ready; Host request authentication calls `connection.admit()` through the injected `connection.authentication`; capture pages, static assets, PDF.js, and clip routes declare anonymous access under the new default authentication, while the plugin still validates clip origin and pairing tokens.

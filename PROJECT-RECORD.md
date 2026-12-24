@@ -6,6 +6,11 @@
 
 **插件 3.2.0，客户端 2.0.3 · 2026-12-24。**
 
+## 2026-12-24 · 文档更新 · 受影响版本提醒与安装命令
+
+- 在插件 3.1.8、3.1.9、3.2.0 的版本文档顶部及 DeepSeek Harness 0.4 升级说明中加入受影响版本提醒：说明 3.1.8 在 0.4 上被兼容检查拒绝、3.1.9 无法自动跨包名升级、DSH 0.3 下旧版同样需要手动过渡，并列出资料库与配置保留说明。
+- 各提醒统一提供仓库地址、3.2.0 发布包下载地址、npm 安装命令 `npm install @kingsleyasher/dsh-knowledge-base@3.2.0` 与 DSH CLI 安装命令 `dsh plugin --profile desktop add @kingsleyasher/dsh-knowledge-base@3.2.0`；README 新增“受影响版本提醒”表格。已发布的 3.1.8/3.1.9/3.2.0 安装包与 npm 包保持不变。
+
 ## 2026-12-24 · 文档更新 · DeepSeek Harness 0.4 用户升级说明
 
 - 新增中英文 [DeepSeek Harness 0.4 用户升级说明](docs/DSH-0.4-UPGRADE.md)，列明兼容矩阵、升级前准备、移除旧插件并手动安装 3.2.0 的步骤、常见问题与数据保留说明。

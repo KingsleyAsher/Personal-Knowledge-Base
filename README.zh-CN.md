@@ -31,6 +31,22 @@
 
 当前发布入口：[客户端 2.0.3](https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases/tag/client-v2.0.3) · [插件 3.2.0](https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases/tag/v3.2.0)。请按产品选择 Windows 安装包或 TGZ，摘要与构建号以各自清单为准。
 
+## 受影响版本提醒
+
+| 受影响版本 | 情况 | 处理方式 |
+|---|---|---|
+| 插件 **3.1.8** + DeepSeek Harness **0.4.0-alpha.1** | `engines.dsh` 不包含 0.4，DSH 加载前拒绝插件，内置更新器无法运行 | 移除旧插件，手动安装 3.2.0 一次 |
+| 插件 **3.1.9** + DeepSeek Harness **0.4.0-alpha.1**（或 0.3.x） | 可加载，但内置更新器只认旧包名 `@local/dsh-knowledge-base`，无法自动跨包名升级到 3.2.0 | 移除旧插件，手动安装 3.2.0 一次 |
+| 插件 **3.1.8** + DeepSeek Harness **0.3.x** | 可加载，但同样因旧包名校验无法自动跨包名升级 | 移除旧插件，手动安装 3.2.0 一次 |
+
+资料库原文件、profile 配置、凭据、索引与解析状态不会因升级被清空或重建。
+
+- 仓库：https://github.com/KingsleyAsher/Personal-Knowledge-Base
+- 插件 3.2.0 发布包：https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases/download/v3.2.0/local-dsh-knowledge-base-3.2.0.tgz
+- npm 安装命令：`npm install @kingsleyasher/dsh-knowledge-base@3.2.0`
+- DSH CLI 安装命令：`dsh plugin --profile desktop add @kingsleyasher/dsh-knowledge-base@3.2.0`（profile 名按实际环境替换；也可在 DSH 插件管理器中按包名 `@kingsleyasher/dsh-knowledge-base` 安装）
+- 详细步骤：[DeepSeek Harness 0.4 用户升级说明](docs/DSH-0.4-UPGRADE.md) · [3.1.8 说明](docs/releases/plugin-3.1.8.md) · [3.1.9 说明](docs/releases/plugin-3.1.9.md)
+
 ## 一个知识库，两个入口
 
 - **客户端**：完整文件树和路径定位，最多四个可调预览栏，标签拖放，Markdown、文本和代码编辑，PDF 纵向阅读与选字、图片缩放拖动，以及受限的 DOCX、XLSX 和 CSV 编辑。

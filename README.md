@@ -31,6 +31,22 @@
 
 Release entries: [client 2.0.3](https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases/tag/client-v2.0.3) · [plugin 3.2.0](https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases/tag/v3.2.0). Choose the correct installer/TGZ and verify its product-specific manifest and digest.
 
+## Affected-version notice
+
+| Affected version | Status | Action |
+|---|---|---|
+| Plugin **3.1.8** + DeepSeek Harness **0.4.0-alpha.1** | `engines.dsh` excludes 0.4; DSH rejects the plugin before loading and its built-in updater cannot run | Remove the old plugin and install 3.2.0 once manually |
+| Plugin **3.1.9** + DeepSeek Harness **0.4.0-alpha.1** (or 0.3.x) | Loads, but the built-in updater recognizes only the old package name `@local/dsh-knowledge-base` and cannot cross to 3.2.0 automatically | Remove the old plugin and install 3.2.0 once manually |
+| Plugin **3.1.8** + DeepSeek Harness **0.3.x** | Loads, but the old package-name validation also blocks automatic migration | Remove the old plugin and install 3.2.0 once manually |
+
+Library files, profile configuration, credentials, indexes, and parsing state are not cleared or rebuilt by the upgrade.
+
+- Repository: https://github.com/KingsleyAsher/Personal-Knowledge-Base
+- Plugin 3.2.0 release archive: https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases/download/v3.2.0/local-dsh-knowledge-base-3.2.0.tgz
+- npm install command: `npm install @kingsleyasher/dsh-knowledge-base@3.2.0`
+- DSH CLI install command: `dsh plugin --profile desktop add @kingsleyasher/dsh-knowledge-base@3.2.0` (replace the profile name as needed; DSH plugin management can also install by package name `@kingsleyasher/dsh-knowledge-base`)
+- Detailed steps: [DeepSeek Harness 0.4 upgrade guide](docs/DSH-0.4-UPGRADE.en.md) · [3.1.8 notes](docs/releases/plugin-3.1.8.en.md) · [3.1.9 notes](docs/releases/plugin-3.1.9.en.md)
+
 ## One library, two entry points
 
 - **Client:** full file tree and path navigation, up to four resizable panes, draggable tabs, Markdown/text/code editing, vertically scrolling selectable PDF, image zoom/pan and limited DOCX/XLSX/CSV editing.

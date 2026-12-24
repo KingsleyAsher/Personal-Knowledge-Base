@@ -1,5 +1,11 @@
 # 插件 3.1.8 · DeepSeek Harness 0.3 兼容与共享服务启动恢复
 
+> **受影响版本提醒：** 3.1.8 **不支持 DeepSeek Harness 0.4.0-alpha.1**。DSH 0.4 会在加载前按 `engines.dsh` 拒绝本版本，插件代码与内置更新器都不会运行，因此无法自动升级到 3.2.0。仍在 DSH 0.3 上的 3.1.8 也因内置更新器只认旧包名 `@local/dsh-knowledge-base`，无法自动跨包名升级。请先移除旧插件，再手动安装一次 3.2.0（资料库、配置与解析状态保留）。
+>
+> 仓库：[KingsleyAsher/Personal-Knowledge-Base](https://github.com/KingsleyAsher/Personal-Knowledge-Base) · 发布包：[local-dsh-knowledge-base-3.2.0.tgz](https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases/download/v3.2.0/local-dsh-knowledge-base-3.2.0.tgz) · npm 包：[`@kingsleyasher/dsh-knowledge-base@3.2.0`](https://www.npmjs.com/package/@kingsleyasher/dsh-knowledge-base)
+>
+> npm 安装命令：`npm install @kingsleyasher/dsh-knowledge-base@3.2.0` · DSH CLI 安装到 `desktop` profile：`dsh plugin --profile desktop add @kingsleyasher/dsh-knowledge-base@3.2.0`（profile 名按实际环境替换）。完整步骤见 [DeepSeek Harness 0.4 用户升级说明](../DSH-0.4-UPGRADE.md)。
+
 日期：2026-12-20。
 
 - 兼容 DeepSeek Harness 0.3：规则提示延迟到 `systemPrompt` 就绪后注册；宿主请求鉴权通过注入的 `connection.authentication` 调用 `connection.admit()`；收集页面、静态资源、PDF.js 与剪藏路由按新默认鉴权声明匿名访问，剪藏仍由插件校验来源与配对令牌。

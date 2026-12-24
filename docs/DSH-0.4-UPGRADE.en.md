@@ -4,6 +4,16 @@
 
 Applies to: DeepSeek Harness `0.4.0-alpha.1`; knowledge-base plugin `3.1.8`, `3.1.9`, and `3.2.0`. Desktop client `2.0.3` does not need reinstalling.
 
+> **Affected-version notice:** On DeepSeek Harness 0.4.0-alpha.1, plugin `3.1.8` is rejected by the compatibility check before loading; plugin `3.1.9` loads but cannot auto-update across the package rename. Both require removing the old plugin and installing `3.2.0` once manually. On DSH 0.3, `3.1.8`/`3.1.9` also cannot cross the rename automatically. Libraries, configuration, credentials, and parsing state are preserved.
+>
+> **Repository and installation entry points:**
+> - Repository: https://github.com/KingsleyAsher/Personal-Knowledge-Base
+> - GitHub Release: https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases/tag/v3.2.0
+> - Release archive: https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases/download/v3.2.0/local-dsh-knowledge-base-3.2.0.tgz
+> - npm package: https://www.npmjs.com/package/@kingsleyasher/dsh-knowledge-base
+> - npm install command: `npm install @kingsleyasher/dsh-knowledge-base@3.2.0`
+> - DSH CLI install command: `dsh plugin --profile desktop add @kingsleyasher/dsh-knowledge-base@3.2.0` (replace the profile name as needed; DSH plugin management can also install by package name `@kingsleyasher/dsh-knowledge-base`)
+
 ## Compatibility and update status
 
 | DeepSeek Harness | Knowledge-base plugin | Load and update status |
