@@ -2,9 +2,13 @@
 
 [English](PROJECT-RECORD.en.md) · [简体中文](PROJECT-RECORD.md)
 
-<!-- project-record-version: 3.1.8 -->
+<!-- project-record-version: 3.1.9 -->
 
-**Source versions: plugin 3.1.8 / client 2.0.3 · Updated 2026-12-20.**
+**Source versions: plugin 3.1.9 / client 2.0.3 · Updated 2026-12-24.**
+
+## 2026-12-24 · Plugin 3.1.9 · Shared core compatibility with DeepSeek Harness 0.4.0-alpha.1 and 0.3.0-rc.5
+
+The client 2.0.3 installer and local UI are unchanged; the shared core and service update with plugin 3.1.9 to support DeepSeek Harness 0.4.0-alpha.1 colon-form sub-services, `events()` history pagination, and the workspace environment directory while keeping compatibility with 0.3.0-rc.5 and earlier. The knowledge preset drops the DSH 0.4-removed workflow/ralph rows and flattens the subagent tools. The plugin ships as 3.1.9 and the client does not need reinstalling. See the [unified project record](../../PROJECT-RECORD.en.md) and [plugin 3.1.9 notes](../releases/plugin-3.1.9.en.md).
 
 ## 2026-12-20 · Plugin 3.1.8 · Shared core compatibility with DeepSeek Harness 0.3 and startup recovery
 

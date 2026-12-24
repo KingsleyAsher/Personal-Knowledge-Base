@@ -21,24 +21,33 @@ export function withHostRequestAuth(ctx, handler) {
   // DSH 0.3's connection.admit() reads the `connection.authentication`
   // sub-service through the calling fiber, so it throws "cannot get property
   // connection.authentication without inject" unless the caller injects it.
-  // Keep an injected scope for admission and fall back to the legacy path when
-  // the host does not provide that sub-service.
-  let admitScope = null
+  // DSH 0.4 renamed dotted sub-services to their colon form. Keep one injected
+  // scope per spelling; only the running host's name resolves, and the legacy
+  // path below still serves hosts that provide neither sub-service.
+  const admitScopes = []
   try {
     if (typeof ctx.inject === 'function') {
-      // On 0.2 hosts `connection.authentication` does not exist, so this fiber
-      // simply waits; admission then falls back to the legacy method below.
-      ctx.inject(['connection', 'connection.authentication'], (scope) => {
-        admitScope = scope
-        scope.effect(() => () => { if (admitScope === scope) admitScope = null }, 'kb: connection admission scope')
-      })
+      for (const name of ['connection:authentication', 'connection.authentication']) {
+        try {
+          ctx.inject(['connection', name], (scope) => {
+            admitScopes.push(scope)
+            scope.effect(() => () => {
+              const index = admitScopes.indexOf(scope)
+              if (index >= 0) admitScopes.splice(index, 1)
+            }, 'kb: connection admission scope')
+          })
+        } catch {
+          /* Unsupported sub-service spelling on this host. */
+        }
+      }
     }
   } catch {
-    admitScope = null
+    admitScopes.length = 0
   }
   return (request, response) => {
     let status
     try {
+      const admitScope = admitScopes[admitScopes.length - 1]
       if (admitScope) status = admissionStatus(admitScope.get('connection').admit(request))
       else status = rejectionStatus(ctx.get('connection'), request)
     } catch {

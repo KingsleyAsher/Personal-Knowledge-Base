@@ -261,69 +261,48 @@
                   headChars: 4096
                   tailChars: 1024
 
-          # ── delegation and workflows ────────────────────────────────────────────────
+          # ── delegation ──────────────────────────────────────────────────────────────
 
           # subagents registry 与 spawn/fork 后端在 HOST 组合（跨会话单例）。
-          # 本预设贡献委派 TOOLS，它们解析那个 host registry。
-          #
-          # workflows 不同 —— 没有任何 agent 之外的东西读它 —— 所以凡是碰它的行
-          # 共享同一个 entry-local realm，留在外面的消费者只会去解析一个本预设未填充的 host registry。
-          - id: delegation
-            name: cordis:group
-            group: true
-            isolate:
-              workflowEngine: true
+          # 本预设贡献委派 TOOLS，它们解析那个 host registry。DSH 0.4 移除了
+          # workflow-ptc / tool-workflow / tool-ralph 及 workflowEngine 服务，
+          # 委派工具不再需要独立的 entry-local group；平铺写法在 0.3 与 0.4 都成立。
+          # 0.3.0 起 list_agents 已并入 tool-subagent-control；旧的 /list-agents
+          # 子路径入口已移除，保留该行会导致整个知识库预设报 never started。
+          - id: tool-subagent-control
+            name: '@deepseek-ai/dsh-tool-subagent-control'
+
+          - id: tool-subagent
+            name: '@deepseek-ai/dsh-tool-subagent'
             config:
-              - id: tool-subagent-control
-                name: '@deepseek-ai/dsh-tool-subagent-control'
-                # 0.3.0 起 list_agents 已并入本插件；旧的 /list-agents 子路径入口已移除，
-                # 保留该行会导致整个知识库预设报 "tool-subagent-list-agents: never started"。
+              provider: spawn
+              toolName: subagent
+              modelSelection: true
+              modelDiscovery: true
 
-              - id: tool-subagent
-                name: '@deepseek-ai/dsh-tool-subagent'
-                config:
-                  provider: spawn
-                  toolName: subagent
-                  modelSelection: true
-                  modelDiscovery: true
+          - id: tool-subagent-fork
+            name: '@deepseek-ai/dsh-tool-subagent'
+            config:
+              provider: fork
+              toolName: subagent_fork
 
-              - id: tool-subagent-fork
-                name: '@deepseek-ai/dsh-tool-subagent'
-                config:
-                  provider: fork
-                  toolName: subagent_fork
+          # 生产 dsh 未安装这两个可选 provider。装了对应 Bundle 并重启 Host 后，
+          # 去掉匹配行的 disabled 即可。仅 host 可用不给工具授权。
+          - id: tool-subagent-codex
+            name: '@deepseek-ai/dsh-tool-subagent'
+            disabled: true
+            config:
+              provider: codex
+              toolName: subagent_codex
+              maxDepth: provider-managed
 
-              # 生产 dsh 未安装这两个可选 provider。装了对应 Bundle 并重启 Host 后，
-              # 去掉匹配行的 disabled 即可。仅 host 可用不给工具授权。
-              - id: tool-subagent-codex
-                name: '@deepseek-ai/dsh-tool-subagent'
-                disabled: true
-                config:
-                  provider: codex
-                  toolName: subagent_codex
-                  maxDepth: provider-managed
-
-              - id: tool-subagent-claude-code
-                name: '@deepseek-ai/dsh-tool-subagent'
-                disabled: true
-                config:
-                  provider: claude-code
-                  toolName: subagent_claude_code
-                  maxDepth: provider-managed
-
-              - id: workflow-ptc
-                name: '@deepseek-ai/dsh-workflow-ptc'
-                config:
-                  provider: spawn
-
-              - id: tool-workflow
-                name: '@deepseek-ai/dsh-tool-workflow'
-
-              - id: tool-ralph
-                name: '@deepseek-ai/dsh-tool-ralph'
-                config:
-                  subagentProvider: spawn
-                  maxRounds: 64
+          - id: tool-subagent-claude-code
+            name: '@deepseek-ai/dsh-tool-subagent'
+            disabled: true
+            config:
+              provider: claude-code
+              toolName: subagent_claude_code
+              maxDepth: provider-managed
 
           # ── remaining model-facing rows ─────────────────────────────────────────────
 

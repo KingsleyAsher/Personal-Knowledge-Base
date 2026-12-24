@@ -120,7 +120,7 @@ export function createDshHostPort({ctx,workspace,libraryRoot,send,ownsSession=()
    if(method==='dsh.follow')return follow(a.sessionId);
    if(method==='dsh.history'){
     const current=a.beforeSeq!=null&&snapshots.has(a.sessionId)?snapshots.get(a.sessionId):await snapshot(a.sessionId,a.limit),cut=a.throughSeq??current.cursor;
-    if(a.beforeSeq!=null)return {...chatHistoryFrame(await c.page({address:{kind:'session',sessionId:a.sessionId},throughSeq:cut,beforeSeq:a.beforeSeq,maxMessages:a.limit},signal())),cursor:cut};
+    if(a.beforeSeq!=null)return {...chatHistoryFrame(await (typeof c.page==='function'?c.page:c.events)({address:{kind:'session',sessionId:a.sessionId},throughSeq:cut,beforeSeq:a.beforeSeq,maxMessages:a.limit},signal())),cursor:cut};
     return {records:current.records,hasMore:current.hasMore,cursor:cut,projections:current.projections,turnState:current.turnState,assistantStream:current.assistantStream};
    }
    if(method==='file.open')return openPath(a);

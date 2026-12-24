@@ -2889,11 +2889,15 @@ body:not([data-ds-dark-theme]) .kbm option{background:#fff;color:#0f1115}
     function bindFlowLaunchContext(ctx) {
       // Cordis service methods inherit the consumer's context. ModelDirectory
       // resolves remote.session internally, so its transitive dependency must
-      // be injected here as well. Keep this optional for older hosts.
-      return ctx.inject(['sessions', 'uiWorkspace', 'uiConversation', 'modelDirectories', 'remote', 'remote.session'], scope => {
+      // be injected here as well. Keep this optional for older hosts. DSH 0.4
+      // renamed dotted sub-services to colon form, so try both spellings.
+      const bind = scope => {
         flowLaunchContext = scope
         return () => { if (flowLaunchContext === scope) flowLaunchContext = null }
-      })
+      }
+      for (const remote of ['remote.session', 'remote:session']) {
+        try { ctx.inject(['sessions', 'uiWorkspace', 'uiConversation', 'modelDirectories', 'remote', remote], bind) } catch { /* Spelling unsupported on this host. */ }
+      }
     }
 
     async function launchFlowConversation(flow, kbId, params, execution) {
@@ -4647,11 +4651,12 @@ body:not([data-ds-dark-theme]) .kbm option{background:#fff;color:#0f1115}
     }
     // END GENERATED TODO LIFECYCLE UI
 
-    const RELEASE_VERSION = '3.1.8'
+    const RELEASE_VERSION = '3.1.9'
     const RELEASE_NOTICE_STATE_KEY = 'dsh-kb-release-state'
     // Keep shipped releases for summaries of versions skipped during this upgrade.
     // Patch-only installs stay quiet; unread older notes do not widen the range.
     const RELEASE_NOTICES = [
+      {version:'3.1.9',items:['兼容 DeepSeek Harness 0.4.0-alpha.1 与 0.3.0-rc.5：适配冒号子服务名、会话历史分页、流程工作区目录与知识库预设。']},
       {version:'3.1.8',items:['兼容 DeepSeek Harness 0.3：规则提示、宿主鉴权、公开收集与剪藏路由、模型目录与文件操作及知识库预设恢复正常。','修复共享服务启动时的 ready.json 重命名竞争；服务异常退出后自动重新拉起，剪藏端口不可用时回退临时端口。']},
       {version:'3.1.7',items:['修复 DSH 中 kb_search 命中正文时的 JSON 校验错误。','知识库设置和事件接口先验证 DSH 宿主身份。']},
       {version:'3.1.6',items:['修复收件箱归档已完成却返回结果未知的问题，回执同时显示索引同步状态。','自检在索引降幅触发保护时报告扫描差异与原因，并保留旧索引。']},
@@ -4939,7 +4944,9 @@ body:not([data-ds-dark-theme]) .kbm option{background:#fff;color:#0f1115}
       }, 'kb-core: update checks')
       // Optional dynamic injection keeps older hosts usable without leaving
       // this entire client entry pending on a missing management service.
-      ctx.inject(['remote', 'remote.pluginManager'], (scope) => {
+      // DSH 0.3 names this namespace `remote.pluginManager`; DSH 0.4 uses
+      // `remote:pluginManager`. Inject both so either host binds the manager.
+      const bindUpdateManager = (scope) => {
         const manager = scope.remote.pluginManager
         updateManager = manager
         window.dispatchEvent(new Event('kb-update-capability'))
@@ -4952,7 +4959,10 @@ body:not([data-ds-dark-theme]) .kbm option{background:#fff;color:#0f1115}
           if (updateManager === manager) updateManager = null
           window.dispatchEvent(new Event('kb-update-capability'))
         }
-      })
+      }
+      for (const remote of ['remote.pluginManager', 'remote:pluginManager']) {
+        try { ctx.inject(['remote', remote], bindUpdateManager) } catch { /* Spelling unsupported on this host. */ }
+      }
       ctx.slots.inject('conversation.input.overlay', () =>
         ctx.slots.register({ name: 'conversation.input.overlay', id: 'kb-release-notice', order: 999 }, () => e(react.Fragment, null, e(UpdatePrompt), e(ReleaseNotice), e(workbenchUI.Guide))))
       ctx.slots.inject('settings.section', () =>

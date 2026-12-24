@@ -7,6 +7,16 @@ const inside = (parent, child) => {
   const relative = path.relative(canonical(parent), canonical(child))
   return relative === '' || (relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative))
 }
+// DSH 0.4 moved the workspace directory onto its default environment; 0.3
+// workspaces expose the same directory as `path`.
+const workspacePathOf = (registry, workspace) => {
+  if (typeof workspace?.path === 'string') return workspace.path
+  const environments = registry?.environments
+  if (workspace?.defaultEnvironmentId !== undefined && typeof environments?.mainDirectory === 'function') {
+    try { return environments.mainDirectory(workspace.defaultEnvironmentId) } catch { return undefined }
+  }
+  return undefined
+}
 
 export function createFlowWorkspaceManager({ getRegistry }) {
   // Serialize registrations across different browser windows and flow buttons.
@@ -21,8 +31,9 @@ export function createFlowWorkspaceManager({ getRegistry }) {
     if (inside(library, directory)) throw new Error('无法在知识库外建立同级流程工作区：请将知识库放在独立子文件夹中')
     // Check the global display name before touching the filesystem or registering.
     const named = registry.list().find(item => item.title === FLOW_WORKSPACE_NAME)
-    if (named && canonical(named.path) !== canonical(directory)) {
-      throw new Error('已有同名「流程工作区」指向其他位置：' + named.path + '。请先重命名该工作区，避免流程写错位置')
+    const namedPath = named ? workspacePathOf(registry, named) : undefined
+    if (named && canonical(namedPath) !== canonical(directory)) {
+      throw new Error('已有同名「流程工作区」指向其他位置：' + (namedPath ?? '未知路径') + '。请先重命名该工作区，避免流程写错位置')
     }
     try { await mkdir(directory) } catch (error) { if (error.code !== 'EEXIST') throw new Error('无法创建流程工作区目录：' + error.message) }
     const info = await lstat(directory)
@@ -31,7 +42,7 @@ export function createFlowWorkspaceManager({ getRegistry }) {
     if (inside(library, resolved) || canonical(resolved) !== canonical(directory)) throw new Error('流程工作区实际路径不符合知识库同级目录要求')
     let workspace = await registry.resolveByPath(directory)
     if (!workspace) workspace = await registry.create(directory)
-    if (!workspace || !workspace.id || canonical(workspace.path) !== canonical(directory)) throw new Error('宿主未返回正确的流程工作区，未创建会话')
+    if (!workspace || !workspace.id || canonical(workspacePathOf(registry, workspace)) !== canonical(directory)) throw new Error('宿主未返回正确的流程工作区，未创建会话')
     if (workspace.title !== FLOW_WORKSPACE_NAME) {
       if (typeof workspace.setTitle !== 'function') throw new Error('宿主无法设置流程工作区名称，未创建会话')
       await workspace.setTitle(FLOW_WORKSPACE_NAME)

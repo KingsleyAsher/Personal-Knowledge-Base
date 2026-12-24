@@ -2,9 +2,13 @@
 
 [English](PROJECT-RECORD.en.md) · [简体中文](PROJECT-RECORD.md)
 
-<!-- project-record-version: 3.1.8 -->
+<!-- project-record-version: 3.1.9 -->
 
-**对应源码：插件 3.1.8 / 客户端 2.0.3 · 更新日期 2026-12-20。**
+**对应源码：插件 3.1.9 / 客户端 2.0.3 · 更新日期 2026-12-24。**
+
+## 2026-12-24 · 插件 3.1.9 · 共享内核兼容 DeepSeek Harness 0.4.0-alpha.1 与 0.3.0-rc.5
+
+客户端 2.0.3 安装器与本地界面保持不变，共享内核与服务随插件 3.1.9 更新：兼容 DeepSeek Harness 0.4.0-alpha.1 的冒号子服务名、会话历史 `events()` 分页与流程工作区环境目录，并继续兼容 0.3.0-rc.5 及更早版本；知识库预设移除 0.4 已删除的 workflow/ralph 行并平铺子代理工具。插件以 3.1.9 打包发布，客户端无需重装。详见[统一演进记录](../../PROJECT-RECORD.md)与[插件 3.1.9 说明](../releases/plugin-3.1.9.md)。
 
 ## 2026-12-20 · 插件 3.1.8 · 共享内核兼容 DeepSeek Harness 0.3 与启动恢复
 
