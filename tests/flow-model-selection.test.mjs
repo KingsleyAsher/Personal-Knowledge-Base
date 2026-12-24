@@ -60,8 +60,9 @@ test('saved model survives editor, disk reload and run override without changing
 
 function launcher(selectionError = false, execution = route, sendError = false) {
   const calls = []
-  let injected = []
-  const context = { inject(names, callback) { injected = names; return callback(this) }, get(name) { return {
+  const injected = []
+  const cleanups = []
+  const context = { inject(names, callback) { injected.push(...names); const cleanup = callback(this); if (typeof cleanup === 'function') cleanups.push(cleanup); return cleanup }, get(name) { return {
     sessions: { create: async () => { calls.push('create'); return 'session-fixture' }, retain: () => ({ ready: Promise.resolve(), release() { calls.push('release') } }), scope: () => ({ get: () => ({ send: async () => { calls.push('send'); if (sendError) throw Error('send disconnected') } }) }) },
     uiWorkspace: { openSession() { calls.push('open') } }, uiConversation: { binding: () => ({ activate() {} }) },
     modelDirectories: { directoryFor: () => {
@@ -73,7 +74,8 @@ function launcher(selectionError = false, execution = route, sendError = false) 
   const functions = vm.runInNewContext(code + '\n({ bindFlowLaunchContext, launchFlowConversation })', {
     context, callApi: async () => ({ ok: true, workspaceId: 'workspace-fixture', prompt: 'fixture task', execution }),
   })
-  const dispose = functions.bindFlowLaunchContext(context)
+  functions.bindFlowLaunchContext(context)
+  const dispose = () => { for (const cleanup of cleanups.splice(0)) cleanup() }
   return { calls, dispose, launch: () => functions.launchFlowConversation({ id: 'fixture', revision: 1 }, 'fixture', {}) }
 }
 
