@@ -71,7 +71,16 @@ def transform(files, new_version):
     new_names = f"export const UPDATE_PACKAGE_NAMES = Object.freeze(['{BRIDGE_PACKAGE}', '{NEW_PACKAGE}'])"
     if old_names not in updater:
         raise RuntimeError('Updater package-name declaration missing')
-    files['src/host/updates.js'] = updater.replace(old_names, new_names, 1).encode('utf-8')
+    updater = updater.replace(old_names, new_names, 1)
+    for old, new in [
+        ("main/release-manifest-v2.json'", "main/bridge-target-manifest.json'"),
+        ("preview ? 'preview-manifest.json' : 'release-manifest-v2.json'",
+         "preview ? 'preview-manifest.json' : 'bridge-target-manifest.json'"),
+    ]:
+        if updater.count(old) != 1:
+            raise RuntimeError('Bridge target manifest path transform missing: ' + old)
+        updater = updater.replace(old, new, 1)
+    files['src/host/updates.js'] = updater.encode('utf-8')
 
     core = files['packages/kb-core/src/kbcore.js'].decode('utf-8')
     old_core = f"export const VERSION = '{new_version}'"
@@ -143,6 +152,10 @@ def main():
     assert b''.join(base64.b64decode(p.read_bytes(), validate=True) for p in sorted(parts.glob('*.b64'))) == raw
     (ROOT / 'legacy-release-manifest-v2.json').write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     (ROOT / 'legacy-preview-manifest.json').write_text(json.dumps({'package': BRIDGE_PACKAGE, 'channel': 'preview', 'active': False}, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    target_manifest = ROOT / 'release-manifest-v2.json'
+    if json.loads(target_manifest.read_text(encoding='utf-8')).get('version') != new_version:
+        raise RuntimeError('Current release manifest does not match the source package')
+    (ROOT / 'bridge-target-manifest.json').write_text(target_manifest.read_text(encoding='utf-8'), encoding='utf-8')
     print(json.dumps({k: manifest[k] for k in ['package', 'version', 'buildId', 'bytes', 'sha256', 'packageFileCount']}, ensure_ascii=False, indent=2))
 
 

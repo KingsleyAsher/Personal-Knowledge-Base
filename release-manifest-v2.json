@@ -3,9 +3,9 @@
   "version": "3.2.1",
   "buildId": "2c91f5e90151a6de",
   "tgz": "local-dsh-knowledge-base-3.2.1.tgz",
-  "bytes": 15962897,
-  "sha256": "f11f31f0bab728a61a705bec4aea065312a72a023dad3f85f1e81b9167d7771b",
-  "integrity": "sha512-4p4v9EB5OTFiT0wn360MeNgYwTD3IWKaleIceiPmz0ceskfP6nVRRX6DImUslfLvOqSytrnLSBhghq2cBGpUhA==",
+  "bytes": 15963451,
+  "sha256": "987093ee71d8ce9367e79f98c7bd5daab8be9a4899f741bb8b3f1f3400eb81d3",
+  "integrity": "sha512-vlEvEn7qA2YXYf9bXMyHyhzr10q0zPwwiyp8skvx05AVA1KskbqPw+HFGHB05OXl2Y7s/b5RVCZJbnlQHh5/ZA==",
   "packageFileCount": 526,
   "buildFileCount": 379,
   "files": [
@@ -86,13 +86,13 @@
     },
     {
       "path": "PROJECT-RECORD.en.md",
-      "bytes": 129428,
-      "sha256": "4a1850e4383191de7aac181bd8d6b27ae803f2a09a32fa77d9510d74af01265e"
+      "bytes": 129697,
+      "sha256": "a10b0cbf94ad802fcd03c20c8720ceffc7e15f06bdaba59b87507d2a4c572cc5"
     },
     {
       "path": "PROJECT-RECORD.md",
-      "bytes": 113962,
-      "sha256": "723f09a6e1ac653379a016cde953d639eee5f38b5f8e8c9e288698ddbf53b042"
+      "bytes": 114191,
+      "sha256": "41326859862144899f76871ab43fbbd3d93e84d87f3abd2fd25dc20927365a9f"
     },
     {
       "path": "README.md",
@@ -106,13 +106,13 @@
     },
     {
       "path": "RELEASE.en.md",
-      "bytes": 78289,
-      "sha256": "5902850463491db1c3d25e062120a40df322d731809994fb32c112fe42865f99"
+      "bytes": 78567,
+      "sha256": "c75b520991c21159ed3ad097195dd3bd3a575dfbe1d94c9b7fe23ff638d2ae5b"
     },
     {
       "path": "RELEASE.md",
-      "bytes": 70650,
-      "sha256": "6389ce845cacade8635b05b1a1d99476c5ec606907a369c050cf7a0331112139"
+      "bytes": 70890,
+      "sha256": "3547a7817cef6ca116c1651564acbae0ea0c0a3a5ea987ac23bc54e9c06bcb0c"
     },
     {
       "path": "RETRIEVAL.md",
@@ -211,13 +211,13 @@
     },
     {
       "path": "docs/DSH-0.4-UPGRADE.en.md",
-      "bytes": 8107,
-      "sha256": "2ac58e35f0cf2f227d49705fb94c0a93de6b41a8f4480e0893bb4f476f970490"
+      "bytes": 8181,
+      "sha256": "459aa3c6daacd3693a7829111eb0956d216dff9d96b9f39e7e9da6264cf288d3"
     },
     {
       "path": "docs/DSH-0.4-UPGRADE.md",
-      "bytes": 7309,
-      "sha256": "600cf619182b3c54a271fd74f204481644f76d54d7624ca91193ecf8d9bb0e34"
+      "bytes": 7376,
+      "sha256": "051fc556fef4e2476644676d288a09f2a210c2d547c71e529be1ae51ddef39ac"
     },
     {
       "path": "docs/LEGACY-246-BOOTSTRAP.md",
@@ -611,13 +611,13 @@
     },
     {
       "path": "docs/releases/plugin-3.2.1.en.md",
-      "bytes": 2668,
-      "sha256": "cc018f84db237339d47ae4a9c0567509167be3c4b4ae1cff0ebe17a163a49c0a"
+      "bytes": 2934,
+      "sha256": "c849ab5295b524046e076844a516de083bb929bd4d58df97ae572aea51f0fd6e"
     },
     {
       "path": "docs/releases/plugin-3.2.1.md",
-      "bytes": 2389,
-      "sha256": "326edf50e0ae3c1b83f9b79b4c8bc1aa233a308d048490090918b11b395c54d9"
+      "bytes": 2623,
+      "sha256": "610464dc18b5220ba355bf8ee65d27458f3a6e58ac17bc9ff72a6199e436d4fe"
     },
     {
       "path": "docs/validation/windows-auto-update-2.4.13.md",
@@ -2646,6 +2646,6 @@
     "realModelAnswerVerified": false,
     "realCloudApiTested": false
   },
-  "installationTgz": "local-dsh-knowledge-base-3.2.1-build-2c91f5e90151a6de-f11f31f0bab7.tgz",
-  "installationSpec": "D:/ChatGPT/知识库结构优化/知识库产品-3.2.1/local-dsh-knowledge-base-3.2.1-build-2c91f5e90151a6de-f11f31f0bab7.tgz"
+  "installationTgz": "local-dsh-knowledge-base-3.2.1-build-2c91f5e90151a6de-987093ee71d8.tgz",
+  "installationSpec": "D:/ChatGPT/知识库结构优化/知识库产品-3.2.1/local-dsh-knowledge-base-3.2.1-build-2c91f5e90151a6de-987093ee71d8.tgz"
 }

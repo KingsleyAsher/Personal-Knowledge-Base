@@ -11,10 +11,10 @@
 - 旧包名桥接：新增旧包名 `@local/dsh-knowledge-base` 的 `3.1.10` 桥接归档与旧包名清单/预览清单；桥接包内置 3.2.1 的新代码、强制启动提示与双包名更新校验，可从旧版更新器自动安装，再自动迁移到新包名 `@kingsleyasher/dsh-knowledge-base` 3.2.1。事务更新器继续迁移 profile 依赖名、lockfile 与安装目录，资料库与配置保留。
 - 旧版覆盖：DSH 0.3 上的 3.1.8/3.1.9 与 DSH 0.4 上的 3.1.9 可自动完成 3.1.10 桥接与 3.2.1 迁移；DSH 0.4 上的 3.1.8 仍被 `engines.dsh` 拒绝加载，需手动安装一次 3.2.1；3.2.0 用户自动更新到 3.2.1。
 - 提示与节奏：3.2.1 启动时强制弹出升级说明窗口，直接展示受影响版本、仓库/发布包地址、npm 与 DSH CLI 命令及升级文档链接，关闭后不重复弹出；后台与客户端更新检查间隔均由 6 小时调整为 2 小时；3.1.10 桥接版包含同一启动提示。
-- 更新源分流：Gitee 镜像主分支提供旧包名 3.1.10 清单，GitHub 与 GitCode 保留新包名 3.2.1 清单；镜像同步脚本为 Gitee 生成仅覆盖 `release-manifest-v2.json` 与 `preview-manifest.json` 的确定性叠加提交，使旧版自动桥接不依赖限时切换清单。
+- 更新源分流：Gitee 镜像主分支提供旧包名 3.1.10 清单与桥接分片，并保留新包名目标清单 `bridge-target-manifest.json`，GitHub 与 GitCode 保留新包名 3.2.1 清单。桥接版通过目标清单发现 3.2.1，可直接经 Gitee 分片完成迁移，GitHub 与 GitCode 作为备用源；镜像同步脚本为 Gitee 生成仅覆盖 `release-manifest-v2.json` 与 `preview-manifest.json` 的确定性叠加提交，使旧版自动桥接不依赖限时切换清单。
 - 发布与文档：版本升至 3.2.1；README、DSH 0.4 升级说明、更新恢复说明、3.1.8/3.1.9/3.2.1 发布说明、官网与研发文档同步桥接状态、下载地址与安装命令；桌面客户端配套插件清单同步为 3.2.1，客户端 2.0.3 不变。桥接归档仅通过更新源分发，不发布到 npm。
 
-发布制品：插件 3.2.1（构建号 `2c91f5e90151a6de`）TGZ、`release-manifest-v2.json`、`SHA256SUMS`、更新分片、官网下载与 npm 包 `@kingsleyasher/dsh-knowledge-base@3.2.1` 均从同一份 3.2.1 源码构建；旧包名桥接归档 `dist/local-dsh-knowledge-base-3.1.10.tgz` 与 `legacy-release-manifest-v2.json` 随源码仓库和 Gitee 镜像清单分发。客户端保持 2.0.3。
+发布制品：插件 3.2.1（构建号 `2c91f5e90151a6de`）TGZ、`release-manifest-v2.json`、`SHA256SUMS`、更新分片、官网下载与 npm 包 `@kingsleyasher/dsh-knowledge-base@3.2.1` 均从同一份 3.2.1 源码构建；旧包名桥接归档 `dist/local-dsh-knowledge-base-3.1.10.tgz`、`legacy-release-manifest-v2.json` 与 `bridge-target-manifest.json` 随源码仓库和 Gitee 镜像清单分发。客户端保持 2.0.3。
 
 ## 2026-12-24 · 文档更新 · 受影响版本提醒与安装命令
 

@@ -36,7 +36,7 @@ The `3.1.8`/`3.1.9` built-in updater accepts only manifests and archives under t
 3. The `3.1.10` bridge accepts both legacy-name and new-name manifests, downloads and installs `@kingsleyasher/dsh-knowledge-base` `3.2.1`, and the transactional updater migrates the profile dependency name, lockfile, and install directory.
 4. After migration, the plugin continues under the new package name, checks for updates every 2 hours, and shows the upgrade notice popup.
 
-Automatic bridging requires access to the Gitee, GitHub, and GitCode update sources. If the old plugin has not checked for updates, the sources are unavailable, or the transaction fails, install `3.2.1` manually using the steps below; manual installation also preserves the library and configuration.
+Automatic bridging can discover manifests and download parts through the Gitee mirror, with GitHub and GitCode as fallback update sources. If the old plugin has not checked for updates, the sources are unavailable, or the transaction fails, install `3.2.1` manually using the steps below; manual installation also preserves the library and configuration.
 
 ## Before upgrading
 
@@ -79,7 +79,7 @@ Confirm DSH is `0.4.0-alpha.1` and the plugin is `3.2.1` or later. `3.1.8` does 
 `3.1.8` + DSH 0.4 is rejected by `engines.dsh` before loading, so its built-in updater never runs. `3.1.9` and `3.1.8` on DSH 0.3 first auto-update to the legacy-name `3.1.10` bridge, which then automatically migrates to the new package name `3.2.1`. If update sources are unreachable or the version check has not run, check for updates manually or follow the manual `3.2.1` steps above.
 
 **Automatic updates still report an error.**
-Check access to the GitHub, Gitee, and GitCode update sources first. For an unfinished transaction or recovery record, follow [Recover an interrupted automatic update](UPDATE-RECOVERY.en.md). Do not clear the library, `kb-state`, or all browser storage.
+Check access to the Gitee update source first (GitHub and GitCode are fallback sources). For an unfinished transaction or recovery record, follow [Recover an interrupted automatic update](UPDATE-RECOVERY.en.md). Do not clear the library, `kb-state`, or all browser storage.
 
 **Will upgrading lose data?**
 Removing, bridging, and installing the plugin changes plugin code only. Original library files, index data, configuration, credentials, and parsing state live in the library folder and elsewhere in the DSH profile, and are not rebuilt because the package name changed. Saving work and keeping your own library backup before upgrading is still recommended.
