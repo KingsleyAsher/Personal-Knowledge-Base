@@ -2,9 +2,15 @@
 
 [English](PROJECT-RECORD.en.md) · [简体中文](PROJECT-RECORD.md)
 
-<!-- project-record-version: 3.2.0 -->
+<!-- project-record-version: 3.2.1 -->
 
-**Source versions: plugin 3.2.0 / client 2.0.3 · Updated 2026-12-24.**
+**Source versions: plugin 3.2.1 / client 2.0.3 · Updated 2026-12-24.**
+
+## 2026-12-24 · Plugin 3.2.1 · Legacy-name 3.1.10 bridge and startup notice
+
+The shared core ships with plugin 3.2.1, adding the legacy-name 3.1.10 bridge, the forced startup upgrade notice and a 2-hour update-check interval. Loadable 3.1.8/3.1.9 installations migrate automatically through the bridge to the new package name at 3.2.1; 3.1.8 on DSH 0.4 still needs one manual install. Client 2.0.3 is unchanged and does not need reinstalling. See the [unified project record](../../PROJECT-RECORD.en.md) and [plugin 3.2.1 notes](../releases/plugin-3.2.1.en.md).
+
+
 
 ## 2026-12-24 · Plugin 3.2.0 · Package rename to @kingsleyasher/dsh-knowledge-base
 

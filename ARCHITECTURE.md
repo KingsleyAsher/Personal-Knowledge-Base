@@ -1,4 +1,4 @@
-> Release / 当前发布：plugin **3.2.0**, client **2.0.3**. [Release notes](docs/releases/plugin-3.2.0.md).
+> Release / 当前发布：plugin **3.2.1**, client **2.0.3**. [Release notes](docs/releases/plugin-3.2.1.md).
 
 # 插件与客户端统一架构
 

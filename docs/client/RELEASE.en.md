@@ -1,3 +1,7 @@
+## Client 2.0.3 / Plugin 3.2.1 (2026-12-24)
+
+The client 2.0.3 installer is unchanged. The shared core ships with plugin 3.2.1, adding the legacy-name 3.1.10 bridge, the forced startup upgrade notice and 2-hour update checks; loadable 3.1.8/3.1.9 installations migrate automatically to the new package name at 3.2.1. See [client 2.0.3 notes](../releases/client-2.0.3.en.md) and [plugin 3.2.1 notes](../releases/plugin-3.2.1.en.md).
+
 ## Client 2.0.3 / Plugin 3.2.0 (2026-12-24)
 
 The client 2.0.3 installer is unchanged. The shared core and service ship with plugin 3.2.0, unifying the plugin package name to `@kingsleyasher/dsh-knowledge-base` while keeping DeepSeek Harness 0.4.0-alpha.1 and 0.3.0-rc.5 compatibility. See [client 2.0.3 notes](../releases/client-2.0.3.en.md) and [plugin 3.2.0 notes](../releases/plugin-3.2.0.en.md).

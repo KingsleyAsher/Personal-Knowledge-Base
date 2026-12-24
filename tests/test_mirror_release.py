@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 TOOLS = ROOT / 'tools'
-FIXTURE_TAG = 'v2.5.12'  # Immutable published fixture; a new candidate has no tag yet.
+FIXTURE_TAG = 'v3.2.0'  # Immutable published fixture; a new candidate has no tag yet.
 sys.path.insert(0, str(TOOLS))
 from mirror_release import APIError, MirrorAPI  # noqa: E402
 
@@ -155,6 +155,28 @@ class MirrorReleaseTests(unittest.TestCase):
                                             'last_update_at': 'same'},
                                     lambda: False, wait_seconds=60, sleep=lambda _seconds: None,
                                     clock=ticks.__next__)
+
+    def test_gitee_legacy_overlay_changes_only_manifest_and_preview(self):
+        import subprocess
+        with tempfile.TemporaryDirectory(prefix='legacy-overlay-') as directory:
+            repo = Path(directory)
+            subprocess.run(['git', 'init', '-q'], cwd=repo, check=True)
+            (repo / 'release-manifest-v2.json').write_text('{"package":"new"}', encoding='utf-8')
+            (repo / 'preview-manifest.json').write_text('{"package":"new","active":false}', encoding='utf-8')
+            (repo / 'README.md').write_text('unchanged', encoding='utf-8')
+            subprocess.run(['git', 'add', '.'], cwd=repo, check=True)
+            subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '-q', '-m', 'base'], cwd=repo, check=True)
+            head = sync_refs.git_out(repo, 'rev-parse', 'HEAD')
+            (repo / 'legacy-release-manifest-v2.json').write_text('{"package":"legacy"}', encoding='utf-8')
+            (repo / 'legacy-preview-manifest.json').write_text('{"package":"legacy","active":false}', encoding='utf-8')
+            first, blobs = sync_refs.legacy_overlay(repo, head)
+            second, _ = sync_refs.legacy_overlay(repo, head)
+            self.assertEqual(first, second)
+            self.assertEqual(sync_refs.git_out(repo, 'rev-parse', first + '^'), head)
+            self.assertEqual(sync_refs.git_out(repo, 'show', first + ':release-manifest-v2.json'), '{"package":"legacy"}')
+            self.assertEqual(sync_refs.git_out(repo, 'show', first + ':preview-manifest.json'), '{"package":"legacy","active":false}')
+            self.assertEqual(sync_refs.git_out(repo, 'show', first + ':README.md'), 'unchanged')
+            self.assertEqual(blobs['release-manifest-v2.json'], sync_refs.git_out(repo, 'rev-parse', first + ':release-manifest-v2.json'))
 
     def test_api_errors_redact_explicit_token_even_outside_environment(self):
         token = 'private-test-token-731'

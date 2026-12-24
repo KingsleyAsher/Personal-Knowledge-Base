@@ -14,6 +14,7 @@ const stop = startAutomaticChecks({check:()=>{automaticChecks++;return Promise.r
   setInterval:(fn,ms)=>{scheduled.push({fn,ms});return 'interval'},
   clearTimeout:id=>cleared.push(id),clearInterval:id=>cleared.push(id),
 })
+assert.equal(UPDATE_INTERVAL_MS, 2 * 60 * 60 * 1000)
 assert.deepEqual(scheduled.map(job=>job.ms),[15000,UPDATE_INTERVAL_MS])
 scheduled.forEach(job=>job.fn())
 assert.equal(automaticChecks,2)
@@ -65,4 +66,4 @@ const preview = createUpdateChecker({ sourceIds: ['github'], previewManifestUrl:
 latest='1.0.6';assert.equal((await preview.check({force:true})).ahead,true)
 latest='1.1.0';assert.equal((await preview.check({force:true})).updateAvailable,true)
 latest='1.1.1';assert.equal((await preview.check({force:true})).updateAvailable,true)
-console.log('PASS: numeric versions; newer/equal/ahead; six-hour cache; concurrent/manual dedup; forced refresh; error retry; network/HTTP/JSON/size/package/path/prerelease failures; timeout')
+console.log('PASS: numeric versions; newer/equal/ahead; two-hour cache; concurrent/manual dedup; forced refresh; error retry; network/HTTP/JSON/size/package/path/prerelease failures; timeout')

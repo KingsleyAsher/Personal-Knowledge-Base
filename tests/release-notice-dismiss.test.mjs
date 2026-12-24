@@ -144,6 +144,23 @@ test('legacy pending records on an already installed version are retired without
 })
 
 
+test('forced 3.2.1 notice appears for patch upgrades and fresh installations then stays dismissed', () => {
+  const p = api()
+  const upgraded = p.loadReleaseNotices(storage('3.2.0'), '3.2.1')
+  assert.deepEqual(versions(upgraded), ['3.2.1'])
+  assert.equal(upgraded.fromVersion, '3.2.0')
+  p.acknowledgeReleaseNotice(storage('3.2.0'), upgraded)
+  const store = storage('3.2.0')
+  const first = p.loadReleaseNotices(store, '3.2.1')
+  assert.ok(first)
+  p.acknowledgeReleaseNotice(store, first)
+  assert.equal(p.loadReleaseNotices(store, '3.2.1'), null)
+  const fresh = storage(), freshNotice = p.loadReleaseNotices(fresh, '3.2.1')
+  assert.deepEqual(versions(freshNotice), ['3.2.1'])
+  p.acknowledgeReleaseNotice(fresh, freshNotice)
+  assert.equal(p.loadReleaseNotices(fresh, '3.2.1'), null)
+})
+
 test('3.1.1 patch stays quiet while a skipped 3.0.2 installation sees only 3.1 entries', () => {
   const p = api()
   assert.equal(p.loadReleaseNotices(storage('3.1.0'), '3.1.1'), null)

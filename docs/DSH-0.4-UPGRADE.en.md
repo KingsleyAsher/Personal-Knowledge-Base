@@ -2,37 +2,50 @@
 
 [English](DSH-0.4-UPGRADE.en.md) · [简体中文](DSH-0.4-UPGRADE.md)
 
-Applies to: DeepSeek Harness `0.4.0-alpha.1`; knowledge-base plugin `3.1.8`, `3.1.9`, and `3.2.0`. Desktop client `2.0.3` does not need reinstalling.
+Applies to: DeepSeek Harness `0.4.0-alpha.1`; knowledge-base plugin `3.1.8`, `3.1.9`, `3.2.0`, and `3.2.1`. Desktop client `2.0.3` does not need reinstalling.
 
-> **Affected-version notice:** On DeepSeek Harness 0.4.0-alpha.1, plugin `3.1.8` is rejected by the compatibility check before loading; plugin `3.1.9` loads but cannot auto-update across the package rename. Both require removing the old plugin and installing `3.2.0` once manually. On DSH 0.3, `3.1.8`/`3.1.9` also cannot cross the rename automatically. Libraries, configuration, credentials, and parsing state are preserved.
+> **Affected-version notice:** On DeepSeek Harness 0.4.0-alpha.1, plugin `3.1.8` is rejected by the compatibility check before loading, so its built-in updater cannot run; remove the old plugin and install `3.2.1` once manually. Plugin `3.1.9` on DSH 0.4 or 0.3 and `3.1.8` on DSH 0.3 load and auto-update through the legacy-name `3.1.10` bridge, then automatically migrate to the new package name `@kingsleyasher/dsh-knowledge-base` at `3.2.1`. Libraries, configuration, credentials, and parsing state are preserved.
 >
 > **Repository and installation entry points:**
 > - Repository: https://github.com/KingsleyAsher/Personal-Knowledge-Base
-> - GitHub Release: https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases/tag/v3.2.0
-> - Release archive: https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases/download/v3.2.0/local-dsh-knowledge-base-3.2.0.tgz
+> - GitHub Release: https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases/tag/v3.2.1
+> - Release archive: https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases/download/v3.2.1/local-dsh-knowledge-base-3.2.1.tgz
 > - npm package: https://www.npmjs.com/package/@kingsleyasher/dsh-knowledge-base
-> - npm install command: `npm install @kingsleyasher/dsh-knowledge-base@3.2.0`
-> - DSH CLI install command: `dsh plugin --profile desktop add @kingsleyasher/dsh-knowledge-base@3.2.0` (replace the profile name as needed; DSH plugin management can also install by package name `@kingsleyasher/dsh-knowledge-base`)
+> - npm install command: `npm install @kingsleyasher/dsh-knowledge-base@3.2.1`
+> - DSH CLI install command: `dsh plugin --profile desktop add @kingsleyasher/dsh-knowledge-base@3.2.1` (replace the profile name as needed; DSH plugin management can also install by package name `@kingsleyasher/dsh-knowledge-base`)
 
 ## Compatibility and update status
 
 | DeepSeek Harness | Knowledge-base plugin | Load and update status |
 |---|---|---|
-| `0.4.0-alpha.1` | `3.1.8` | **Incompatible.** The `3.1.8` `engines.dsh` range does not include 0.4, so DSH rejects the plugin before loading it. The plugin does not run and its built-in updater cannot start. |
-| `0.4.0-alpha.1` | `3.1.9` | **Loads, but cannot auto-update to 3.2.0.** The `3.1.9` updater checks manifests and archives against the old package name `@local/dsh-knowledge-base`; the current release uses `@kingsleyasher/dsh-knowledge-base`, so it rejects the update. |
-| `0.4.0-alpha.1` | `3.2.0` or later | **Recommended.** Works with `0.4.0-alpha.1` and `0.3.0-rc.5`; uses the npm package name `@kingsleyasher/dsh-knowledge-base`, and automatic updates resume. |
-| `0.3.0-rc.5`, `0.3.0-rc.4` | `3.2.0` or later | Compatible. On 0.3, `3.1.8`/`3.1.9` still cannot cross the package rename automatically and need one manual install. |
+| `0.4.0-alpha.1` | `3.1.8` | **Incompatible.** The `3.1.8` `engines.dsh` range does not include 0.4, so DSH rejects the plugin before loading it. The plugin and its built-in updater do not run. Install `3.2.1` manually. |
+| `0.4.0-alpha.1` | `3.1.9` | **Loads and bridges automatically.** The built-in updater obtains the `3.1.10` bridge from the legacy-name feed, then automatically migrates to `@kingsleyasher/dsh-knowledge-base` `3.2.1`. |
+| `0.4.0-alpha.1` | `3.2.0` | **Compatible.** Auto-updates to `3.2.1` from the new-name feed; install `3.2.1` manually if the check fails. |
+| `0.4.0-alpha.1` | `3.2.1` or later | **Recommended.** Works with `0.4.0-alpha.1` and `0.3.0-rc.5`; uses the npm package name `@kingsleyasher/dsh-knowledge-base` and checks for updates every 2 hours. |
+| `0.3.0-rc.5`, `0.3.0-rc.4` | `3.1.8` / `3.1.9` | Load and automatically migrate through the `3.1.10` bridge to `3.2.1`. |
+| `0.3.0-rc.5`, `0.3.0-rc.4` | `3.2.1` or later | Compatible. |
 
-In short, users on `3.1.8` or `3.1.9` must **install 3.2.0 manually once**. Upgrading does not rebuild or clear the library: local library files, knowledge-base profile configuration, credentials, and parsing state are preserved. Later versions receive automatic updates again.
+In short, only **`3.1.8` + DSH 0.4** must install `3.2.1` manually once. Other loadable `3.1.8`/`3.1.9` installations use the in-plugin updater to complete the two-step migration “`3.1.10` bridge → new package name `3.2.1`”; `3.2.0` installations auto-update to `3.2.1`. Upgrading does not rebuild or clear the library: local library files, knowledge-base profile configuration, credentials, and parsing state are preserved.
+
+## Automatic bridge
+
+The `3.1.8`/`3.1.9` built-in updater accepts only manifests and archives under the old package name `@local/dsh-knowledge-base`. The update sources publish a legacy-name bridge version, `3.1.10`:
+
+1. When the old plugin starts, its scheduled check or manual “Check for updates” reads the legacy-name manifest.
+2. The old updater downloads and verifies the `3.1.10` bridge archive and installs it automatically while preserving the library and configuration.
+3. The `3.1.10` bridge accepts both legacy-name and new-name manifests, downloads and installs `@kingsleyasher/dsh-knowledge-base` `3.2.1`, and the transactional updater migrates the profile dependency name, lockfile, and install directory.
+4. After migration, the plugin continues under the new package name, checks for updates every 2 hours, and shows the upgrade notice popup.
+
+Automatic bridging requires access to the Gitee, GitHub, and GitCode update sources. If the old plugin has not checked for updates, the sources are unavailable, or the transaction fails, install `3.2.1` manually using the steps below; manual installation also preserves the library and configuration.
 
 ## Before upgrading
 
 1. Save work and let running parsing, import, or organization tasks finish.
-2. Fully exit DSH, including its tray process; if the desktop client uses the same library, exit it as well.
+2. For a manual install, fully exit DSH, including its tray process; if the desktop client uses the same library, exit it as well.
 3. Note the library folder path so you can verify it after upgrading. **Do not delete the library folder, `kb-state` in the profile, or `.kb-safe-updates`.**
 4. If an older update reported an unfinished transaction or a required recovery, follow [Recover an interrupted automatic update](UPDATE-RECOVERY.en.md) first. Do not hand-edit the profile `package.json` or `pnpm-lock.yaml`.
 
-## Upgrade steps
+## Manual upgrade steps (DSH 0.4 + 3.1.8 or failed automatic bridge)
 
 ### 1. Remove the old plugin
 
@@ -40,33 +53,33 @@ Remove the old knowledge-base plugin (old package name `@local/dsh-knowledge-bas
 
 This removes plugin code only; it does not delete the library, `kb-state`, shared-service state, or browser settings. Removing the old plugin prevents the old and new package names from loading together.
 
-### 2. Install 3.2.0 or later
+### 2. Install 3.2.1 or later
 
 Choose one path:
 
-- **Recommended: install by npm package name.** Install `@kingsleyasher/dsh-knowledge-base` in DSH plugin management. The name matches the npm package, so the DSH plugin page can query later versions and update automatically.
-- **Offline TGZ install.** Download `local-dsh-knowledge-base-3.2.0.tgz` and `SHA256SUMS` from the [v3.2.0 Release](https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases/tag/v3.2.0), verify the digest with `Get-FileHash -Algorithm SHA256`, then install the TGZ as a local package. The current 3.2.0 archive has SHA-256 `f61fe8b0ec4789c630d119381d6fee8450e4af79f00b32f545c91c2980361442` and build ID `eaaf78692508e06c`.
+- **Recommended: install by npm package name.** Install `@kingsleyasher/dsh-knowledge-base` in DSH plugin management. The name matches the npm package, so the DSH plugin page can query later versions and update.
+- **Offline TGZ install.** Download `local-dsh-knowledge-base-3.2.1.tgz` and `SHA256SUMS` from the [v3.2.1 Release](https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases/tag/v3.2.1), verify the digest with `Get-FileHash -Algorithm SHA256`, then install the TGZ as a local package. Take the digest and build ID from `release-manifest-v2.json` and `SHA256SUMS`; the current build ID is `2c91f5e90151a6de`.
 
 ### 3. Reopen and verify
 
 1. Fully reopen DSH (including the tray process in managed mode).
-2. Open “Settings → Personal Knowledge Base” and confirm the plugin version is `3.2.0` (or later) with a build ID matching the release manifest.
+2. Open “Settings → Personal Knowledge Base” and confirm the plugin version is `3.2.1` (or later) with a build ID matching the release manifest.
 3. Confirm the original library opens and that files, index entries, and parsing records remain present.
-4. Check for updates once in the knowledge-base update entry. From 3.2.0 onward, normal automatic update checks and installs resume.
+4. Check for updates once in the knowledge-base update entry. From 3.2.1 onward, automatic update checks run every 2 hours and normal automatic installation resumes.
 
 ## Frequently asked questions
 
 **It still shows 3.1.8 or 3.1.9 after upgrading.**
-The old plugin was usually not removed, DSH was not fully restarted, or the old package name remains in the plugin list. Fully exit DSH, remove the old plugin, install 3.2.0 again, and reopen.
+The old plugin was usually not removed, DSH was not fully restarted, or the old package name remains in the plugin list. Fully exit DSH, remove the old plugin, install 3.2.1, and reopen.
 
 **The host reports incompatibility after installation.**
-Confirm DSH is `0.4.0-alpha.1` and the plugin is `3.2.0` or later. `3.1.8` does not support 0.4; do not bypass host compatibility checks by editing version numbers or disabling validation.
+Confirm DSH is `0.4.0-alpha.1` and the plugin is `3.2.1` or later. `3.1.8` does not support 0.4; do not bypass host compatibility checks by editing version numbers or disabling validation.
+
+**Why did an older version not update straight to 3.2.1?**
+`3.1.8` + DSH 0.4 is rejected by `engines.dsh` before loading, so its built-in updater never runs. `3.1.9` and `3.1.8` on DSH 0.3 first auto-update to the legacy-name `3.1.10` bridge, which then automatically migrates to the new package name `3.2.1`. If update sources are unreachable or the version check has not run, check for updates manually or follow the manual `3.2.1` steps above.
 
 **Automatic updates still report an error.**
 Check access to the GitHub, Gitee, and GitCode update sources first. For an unfinished transaction or recovery record, follow [Recover an interrupted automatic update](UPDATE-RECOVERY.en.md). Do not clear the library, `kb-state`, or all browser storage.
 
 **Will upgrading lose data?**
-Removing and installing the plugin changes plugin code only. Original library files, index data, configuration, credentials, and parsing state live in the library folder and elsewhere in the DSH profile, and are not rebuilt because the package name changed. Saving work and keeping your own library backup before upgrading is still recommended.
-
-**Why can't 3.1.8 auto-update as before?**
-DSH 0.4 checks `engines.dsh` before loading a plugin. `3.1.8` does not satisfy the range, so its code never runs. The automatic updater is part of the plugin itself and cannot repair a plugin that the host refused to load. `3.1.9` runs, but its updater trusts only manifests and archives under the old package name and cannot cross the rename automatically.
+Removing, bridging, and installing the plugin changes plugin code only. Original library files, index data, configuration, credentials, and parsing state live in the library folder and elsewhere in the DSH profile, and are not rebuilt because the package name changed. Saving work and keeping your own library backup before upgrading is still recommended.

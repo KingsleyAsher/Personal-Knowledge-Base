@@ -6,15 +6,15 @@
 
 <p align="center"><strong>语言 / Language:</strong> <a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a></p>
 
-> **Plugin 3.2.0** uses the unified npm package name `@kingsleyasher/dsh-knowledge-base` and adds DeepSeek Harness 0.4.0-alpha.1 and 0.3.0-rc.5 compatibility. Users on 3.1.8/3.1.9 must install 3.2.0 manually once; automatic updates resume afterwards. Desktop client 2.0.3 is available as an unsigned installer.
+> **Plugin 3.2.1** uses the unified npm package name `@kingsleyasher/dsh-knowledge-base`, supports DeepSeek Harness 0.4.0-alpha.1 and 0.3.0-rc.5, and checks for updates every 2 hours. On DSH 0.3, 3.1.8 and 3.1.9 auto-migrate through the legacy-name 3.1.10 bridge to 3.2.1; 3.1.9 on DSH 0.4 also migrates automatically. 3.1.8 on DSH 0.4 still needs one manual 3.2.1 install. Desktop client 2.0.3 is available as an unsigned installer.
 
-> **DeepSeek Harness 0.4 users:** DSH 0.4 rejects 3.1.8 at its compatibility check, so it cannot auto-update; 3.1.9 loads, but its updater recognizes only the old package name and cannot cross to the new name. Both versions need the old plugin removed and one manual 3.2.0 install; libraries and configuration are preserved. See the [DeepSeek Harness 0.4 upgrade guide](docs/DSH-0.4-UPGRADE.en.md).
+> **DeepSeek Harness 0.4 users:** DSH 0.4 rejects 3.1.8 at its compatibility check, so it cannot auto-update and needs the old plugin removed plus one manual 3.2.1 install; 3.1.9 loads and automatically migrates through the legacy-name 3.1.10 bridge to the new package name 3.2.1. On DSH 0.3, 3.1.8 also migrates automatically through the bridge. Libraries and configuration are preserved. See the [DeepSeek Harness 0.4 upgrade guide](docs/DSH-0.4-UPGRADE.en.md).
 
 > **Update recovery patch:** fixes abandoned prepared receipts. An already blocked older updater needs the [one-time safe recovery](docs/UPDATE-RECOVERY.en.md) before a normal update.
 
 
 
-> **Plugin 3.2.0 / client 2.0.3.** Independent/shared-library operation, scoped updates and release/visual review fixes. [Release notes](RELEASE.en.md).
+> **Plugin 3.2.1 / client 2.0.3.** Adds the legacy-name 3.1.10 bridge, forced startup upgrade notice and a 2-hour update-check interval. [Release notes](RELEASE.en.md).
 
 > **2.4.6 updater limitation:** a pristine installation stuck on a pending receipt cannot self-repair from the feed alone. The [general recovery entry](docs/LEGACY-246-BOOTSTRAP.md) is a one-time external migration, not a zero-intervention update.
 
@@ -27,24 +27,24 @@
 | Product | Published version | Direct download | Release notes |
 |---|---|---|---|
 | **Desktop client · Windows x64** | **2.0.3** | **[⬇ Download client installer (EXE)](https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases/download/client-v2.0.3/KnowledgeWorkbench-2.0.3-Setup.exe)** | [Client Release](https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases/tag/client-v2.0.3) |
-| **DSH knowledge-base plugin** | **3.2.0** | **[⬇ Download plugin (TGZ)](https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases/download/v3.2.0/local-dsh-knowledge-base-3.2.0.tgz)** | [Plugin Release](https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases/tag/v3.2.0) |
+| **DSH knowledge-base plugin** | **3.2.1** | **[⬇ Download plugin (TGZ)](https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases/download/v3.2.1/local-dsh-knowledge-base-3.2.1.tgz)** | [Plugin Release](https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases/tag/v3.2.1) |
 
-Release entries: [client 2.0.3](https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases/tag/client-v2.0.3) · [plugin 3.2.0](https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases/tag/v3.2.0). Choose the correct installer/TGZ and verify its product-specific manifest and digest.
+Release entries: [client 2.0.3](https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases/tag/client-v2.0.3) · [plugin 3.2.1](https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases/tag/v3.2.1). Choose the correct installer/TGZ and verify its product-specific manifest and digest.
 
 ## Affected-version notice
 
 | Affected version | Status | Action |
 |---|---|---|
-| Plugin **3.1.8** + DeepSeek Harness **0.4.0-alpha.1** | `engines.dsh` excludes 0.4; DSH rejects the plugin before loading and its built-in updater cannot run | Remove the old plugin and install 3.2.0 once manually |
-| Plugin **3.1.9** + DeepSeek Harness **0.4.0-alpha.1** (or 0.3.x) | Loads, but the built-in updater recognizes only the old package name `@local/dsh-knowledge-base` and cannot cross to 3.2.0 automatically | Remove the old plugin and install 3.2.0 once manually |
-| Plugin **3.1.8** + DeepSeek Harness **0.3.x** | Loads, but the old package-name validation also blocks automatic migration | Remove the old plugin and install 3.2.0 once manually |
+| Plugin **3.1.8** + DeepSeek Harness **0.4.0-alpha.1** | `engines.dsh` excludes 0.4; DSH rejects the plugin before loading and its built-in updater cannot run | Remove the old plugin and install 3.2.1 once manually |
+| Plugin **3.1.9** + DeepSeek Harness **0.4.0-alpha.1** (or 0.3.x) | Loads; the legacy-name feed serves the 3.1.10 bridge, which then migrates to the new package name 3.2.1 | Stay online and wait for the automatic update or recheck for updates; if that fails, remove the old plugin and install 3.2.1 manually |
+| Plugin **3.1.8** + DeepSeek Harness **0.3.x** | Loads; also migrates automatically through the legacy-name 3.1.10 bridge to the new package name 3.2.1 | Stay online and wait for the automatic update or recheck for updates; if that fails, remove the old plugin and install 3.2.1 manually |
 
-Library files, profile configuration, credentials, indexes, and parsing state are not cleared or rebuilt by the upgrade.
+The legacy-name bridge `3.1.10` is distributed by the update feed; after starting, it automatically migrates again to `@kingsleyasher/dsh-knowledge-base@3.2.1`. Library files, profile configuration, credentials, indexes, and parsing state are not cleared or rebuilt by the upgrade.
 
 - Repository: https://github.com/KingsleyAsher/Personal-Knowledge-Base
-- Plugin 3.2.0 release archive: https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases/download/v3.2.0/local-dsh-knowledge-base-3.2.0.tgz
-- npm install command: `npm install @kingsleyasher/dsh-knowledge-base@3.2.0`
-- DSH CLI install command: `dsh plugin --profile desktop add @kingsleyasher/dsh-knowledge-base@3.2.0` (replace the profile name as needed; DSH plugin management can also install by package name `@kingsleyasher/dsh-knowledge-base`)
+- Plugin 3.2.1 release archive: https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases/download/v3.2.1/local-dsh-knowledge-base-3.2.1.tgz
+- npm install command: `npm install @kingsleyasher/dsh-knowledge-base@3.2.1`
+- DSH CLI install command: `dsh plugin --profile desktop add @kingsleyasher/dsh-knowledge-base@3.2.1` (replace the profile name as needed; DSH plugin management can also install by package name `@kingsleyasher/dsh-knowledge-base`)
 - Detailed steps: [DeepSeek Harness 0.4 upgrade guide](docs/DSH-0.4-UPGRADE.en.md) · [3.1.8 notes](docs/releases/plugin-3.1.8.en.md) · [3.1.9 notes](docs/releases/plugin-3.1.9.en.md)
 
 ## One library, two entry points
@@ -63,15 +63,15 @@ Library files, profile configuration, credentials, indexes, and parsing state ar
 
 Run the EXE to install. The bundled-runtime package includes its runtime. This is the standalone client installer, not a DSH plugin bundle.
 
-### DSH plugin 3.2.0
+### DSH plugin 3.2.1
 
-**[Download local-dsh-knowledge-base-3.2.0.tgz](https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases/download/v3.2.0/local-dsh-knowledge-base-3.2.0.tgz)** · [Release notes and assets](https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases/tag/v3.2.0)
+**[Download local-dsh-knowledge-base-3.2.1.tgz](https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases/download/v3.2.1/local-dsh-knowledge-base-3.2.1.tgz)** · [Release notes and assets](https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases/tag/v3.2.1)
 
-Install the TGZ through DSH plugin management, or install directly by package name `@kingsleyasher/dsh-knowledge-base` from npm (recommended; DSH can then check and auto-update it from the plugin page). Users on the old 3.1.8/3.1.9 package name must remove the old plugin and install 3.2.0 manually once; automatic updates resume afterwards. DeepSeek Harness 0.4 users should follow the [DSH 0.4 upgrade guide](docs/DSH-0.4-UPGRADE.en.md). GitHub highlights only one Latest release, but both products have independent releases. Use the product links above or browse [all Releases](https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases).
+Install the TGZ through DSH plugin management, or install directly by package name `@kingsleyasher/dsh-knowledge-base` from npm (recommended; DSH can then check and auto-update it from the plugin page). Loadable 3.1.8/3.1.9 installations migrate automatically through the legacy-name 3.1.10 bridge to 3.2.1; 3.1.8 on DSH 0.4 needs the old plugin removed plus one manual 3.2.1 install. DeepSeek Harness 0.4 users should follow the [DSH 0.4 upgrade guide](docs/DSH-0.4-UPGRADE.en.md). GitHub highlights only one Latest release, but both products have independent releases. Use the product links above or browse [all Releases](https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases).
 
 Source, issues and future releases are maintained here. In [Releases](https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases), choose the correct product: Windows Setup.exe for the client, TGZ for the plugin.
 
-Published plugin 3.2.0: [Release](https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases/tag/v3.2.0) · [TGZ](https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases/download/v3.2.0/local-dsh-knowledge-base-3.2.0.tgz). See [plugin usage](WORKBENCH.en.md) and [mirror information](MIRROR-RELEASES.md) for extensions and regional sources. Mirror availability can vary.
+Published plugin 3.2.1: [Release](https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases/tag/v3.2.1) · [TGZ](https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases/download/v3.2.1/local-dsh-knowledge-base-3.2.1.tgz). See [plugin usage](WORKBENCH.en.md) and [mirror information](MIRROR-RELEASES.md) for extensions and regional sources. Mirror availability can vary.
 
 The existing client installer retains its paper-green interface and animations, requires an empty application directory and preserves personal data on uninstall. Client online checks and verified downloads are implemented; automatic in-place installation and activation remain unfinished. The plugin keeps its existing update manifests and installation flow.
 

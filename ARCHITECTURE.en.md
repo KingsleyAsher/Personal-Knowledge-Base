@@ -1,4 +1,4 @@
-> Release / 当前发布：plugin **3.2.0**, client **2.0.3**. [Release notes](docs/releases/plugin-3.2.0.en.md).
+> Release / 当前发布：plugin **3.2.1**, client **2.0.3**. [Release notes](docs/releases/plugin-3.2.1.en.md).
 
 # Shared plugin and client architecture
 

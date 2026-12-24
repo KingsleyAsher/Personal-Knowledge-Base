@@ -1,0 +1,13 @@
+# Plugin 3.2.1 · Legacy-name 3.1.10 bridge and startup upgrade notice
+
+Date: 2026-12-24.
+
+- Adds the legacy-name bridge version `3.1.10`: the built-in updater on old `3.1.8`/`3.1.9` installations discovers the legacy-name manifest, installs `3.1.10` automatically, and the bridge accepts both legacy-name and new-name manifests before downloading and installing `@kingsleyasher/dsh-knowledge-base@3.2.1`. The transactional updater migrates the profile dependency name, lockfile and install directory while preserving libraries, configuration, credentials and parsing state.
+- Bridge coverage includes loadable old plugins: `3.1.8`/`3.1.9` on DSH 0.3 and `3.1.9` on DSH 0.4; `3.1.8` on DSH 0.4 is rejected by `engines.dsh` before loading and still requires removing the old plugin and installing `3.2.1` once manually. `3.2.0` installations auto-update to `3.2.1` from the new-name feed.
+- Changes the update-check interval from 6 hours to 2 hours. On startup, 3.2.1 forcefully shows the upgrade notice with affected versions, repository and release links, npm/DSH CLI install commands and the full upgrade guide, then stays dismissed after closing. The `3.1.10` bridge includes the same startup notice.
+- Separates update feeds by package name: the Gitee mirror main branch serves the legacy-name `3.1.10` manifest, while GitHub and GitCode keep the new-name `3.2.1` manifest and archive; the mirror sync tool creates a Gitee-only overlay commit replacing only `release-manifest-v2.json` and `preview-manifest.json`.
+- The legacy-name `3.1.10` archive is distributed only through the update feed and is not published to npm; npm and DSH plugin-management continue to use `@kingsleyasher/dsh-knowledge-base`. The desktop companion plugin manifest now matches `3.2.1`; desktop client `2.0.3` is unchanged.
+
+Release artifacts: `local-dsh-knowledge-base-3.2.1.tgz`, `release-manifest-v2.json`, `SHA256SUMS`, the legacy-name bridge archive `dist/local-dsh-knowledge-base-3.1.10.tgz` and `legacy-release-manifest-v2.json`, published to GitHub Release (`v3.2.1`) and npm `@kingsleyasher/dsh-knowledge-base@3.2.1`; build ID `2c91f5e90151a6de` (see `release-manifest-v2.json`). Desktop client 2.0.3 is unchanged and does not need reinstalling.
+
+**Upgrade entry points:** repository https://github.com/KingsleyAsher/Personal-Knowledge-Base · release archive https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases/download/v3.2.1/local-dsh-knowledge-base-3.2.1.tgz · npm install command `npm install @kingsleyasher/dsh-knowledge-base@3.2.1` · DSH CLI `dsh plugin --profile desktop add @kingsleyasher/dsh-knowledge-base@3.2.1` (replace the profile name as needed).

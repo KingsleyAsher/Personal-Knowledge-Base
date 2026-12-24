@@ -18,6 +18,41 @@ def validate_source(source):
         raise RuntimeError('GitCode pull source differs from this GitHub repository; settings unchanged')
 
 
+def git_out(repo,*args,env=None):
+    result=subprocess.run(['git',*args],cwd=repo,env=env,capture_output=True,timeout=120)
+    if result.returncode:
+        raise RuntimeError('git '+args[0]+' failed: '+redact(result.stderr.decode(errors='replace')))
+    return result.stdout.decode().strip()
+
+
+def is_ancestor(repo,ancestor,descendant):
+    result=subprocess.run(['git','merge-base','--is-ancestor',ancestor,descendant],cwd=repo,capture_output=True,timeout=120)
+    if result.returncode not in (0,1):
+        raise RuntimeError('git merge-base failed: '+redact(result.stderr.decode(errors='replace')))
+    return result.returncode==0
+
+
+def legacy_overlay(repo,head):
+    legacy_manifest=repo/'legacy-release-manifest-v2.json'
+    legacy_preview=repo/'legacy-preview-manifest.json'
+    if not legacy_manifest.is_file() or not legacy_preview.is_file():
+        return None,{}
+    with tempfile.TemporaryDirectory() as directory:
+        env={**os.environ,'GIT_INDEX_FILE':str(Path(directory)/'legacy-index')}
+        git_out(repo,'read-tree',head,env=env)
+        blobs={}
+        for target,source in [('release-manifest-v2.json',legacy_manifest),('preview-manifest.json',legacy_preview)]:
+            blob=git_out(repo,'hash-object','-w',str(source)).splitlines()[-1]
+            git_out(repo,'update-index','--add','--cacheinfo','100644',blob,target,env=env)
+            blobs[target]=blob
+        tree=git_out(repo,'write-tree',env=env).splitlines()[-1]
+        author={**os.environ,'GIT_AUTHOR_NAME':'KB Release Bot','GIT_AUTHOR_EMAIL':'release@users.noreply.github.com',
+                'GIT_COMMITTER_NAME':'KB Release Bot','GIT_COMMITTER_EMAIL':'release@users.noreply.github.com',
+                'GIT_AUTHOR_DATE':'2026-01-01T00:00:00 +0000','GIT_COMMITTER_DATE':'2026-01-01T00:00:00 +0000'}
+        commit=git_out(repo,'commit-tree',tree,'-p',head,'-m','Serve legacy @local bridge manifest on Gitee mirror',env=author).splitlines()[-1]
+    return commit,blobs
+
+
 def wait_for_pull(api, mirror, synced, *, wait_seconds=2100, sleep=time.sleep, clock=time.monotonic):
     validate_source(mirror.get('url'))
     print('gitcode: waiting for the configured Pull mirror to sync GitHub refs')
@@ -56,12 +91,15 @@ def publish(platform):
     # Always sync GitHub's main, never a workflow_dispatch feature branch.
     head=git('rev-parse','refs/remotes/origin/main')
     tag_sha=git('rev-parse','refs/tags/'+tag)
-    git('merge-base','--is-ancestor',tag+'^{commit}',head)
+    if not is_ancestor(repo,tag+'^{commit}',head):
+        raise RuntimeError('Stable tag is not on the current main commit')
     remote='https://'+platform+'.com/'+PROJECT+'.git'
+    overlay,legacy_blobs=legacy_overlay(repo,head) if platform=='gitee' else (None,{})
+    expected_main=overlay or head
 
     def synced(env=None):
         refs=dict(line.split()[::-1] for line in git('ls-remote',remote,'refs/heads/main','refs/tags/'+tag,env=env).splitlines())
-        return refs.get('refs/heads/main')==head and refs.get('refs/tags/'+tag)==tag_sha
+        return refs.get('refs/heads/main')==expected_main and refs.get('refs/tags/'+tag)==tag_sha
 
     mirror=None
     if platform=='gitcode':
@@ -88,15 +126,32 @@ def publish(platform):
         env={**os.environ,'GIT_ASKPASS':str(helper),'GIT_TERMINAL_PROMPT':'0','MIRROR_TOKEN':api.token,'MIRROR_LOGIN':login}
         git('-c','credential.helper=','fetch',remote,'refs/heads/main',env=env)
         old=git('rev-parse','FETCH_HEAD')
-        git('merge-base','--is-ancestor',old,head)
+        if overlay is None:
+            if not is_ancestor(repo,old,head):
+                raise RuntimeError('Remote main is not an ancestor of GitHub main')
+            refspecs=[head+':refs/heads/main','refs/tags/'+tag+':refs/tags/'+tag]
+        else:
+            valid=is_ancestor(repo,old,head)
+            if not valid:
+                parent=subprocess.run(['git','rev-parse',old+'^'],cwd=repo,capture_output=True,timeout=120)
+                if parent.returncode==0 and is_ancestor(repo,parent.stdout.decode().strip(),head):
+                    try:
+                        current_manifest=git('rev-parse',old+':release-manifest-v2.json')
+                        current_preview=git('rev-parse',old+':preview-manifest.json')
+                        valid=current_manifest==legacy_blobs['release-manifest-v2.json'] and current_preview==legacy_blobs['preview-manifest.json']
+                    except RuntimeError:
+                        valid=False
+            if not valid:
+                raise RuntimeError('Gitee mirror main diverged from GitHub main and the legacy bridge overlay')
+            refspecs=['+'+overlay+':refs/heads/main','refs/tags/'+tag+':refs/tags/'+tag]
         try:
-            git('-c','credential.helper=','push',remote,head+':refs/heads/main','refs/tags/'+tag+':refs/tags/'+tag,env=env)
+            git('-c','credential.helper=','push',remote,*refspecs,env=env)
         except RuntimeError:
             if not synced(env):
                 raise
         if not synced(env):
-            raise RuntimeError(platform+': pushed refs did not match expected GitHub main/tag')
-    print(platform+': main and '+tag+' synced at '+head)
+            raise RuntimeError(platform+': pushed refs did not match expected main/tag')
+    print(platform+': main and '+tag+' synced at '+expected_main+(' (legacy bridge overlay)' if overlay else ''))
 
 
 if __name__=='__main__':

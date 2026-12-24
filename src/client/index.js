@@ -1857,7 +1857,7 @@ window.__ModuleLoader__.load({
 .kb-release-card h2{margin:0 40px 6px 0;font-size:26px;line-height:1.3;font-weight:560;letter-spacing:-.03em}
 .kb-release-intro{margin:0 0 16px;color:#c7d4d3}
 .kb-release-list{display:grid;gap:10px;margin:0 0 24px;padding:0;list-style:none}
-.kb-release-list li{display:flex;gap:10px;align-items:flex-start;color:#e1ecea}
+.kb-release-list li{display:flex;gap:10px;align-items:flex-start;color:#e1ecea;min-width:0;overflow-wrap:anywhere;word-break:break-word}
 .kb-release-list li:before{content:"✦";flex:none;color:#8fe9cc}
 .kb-release-actions{display:flex;flex-wrap:wrap;gap:10px}
 .kb-release-actions a{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:42px;padding:0 16px;
@@ -4651,11 +4651,20 @@ body:not([data-ds-dark-theme]) .kbm option{background:#fff;color:#0f1115}
     }
     // END GENERATED TODO LIFECYCLE UI
 
-    const RELEASE_VERSION = '3.2.0'
+    const RELEASE_VERSION = '3.2.1'
     const RELEASE_NOTICE_STATE_KEY = 'dsh-kb-release-state'
     // Keep shipped releases for summaries of versions skipped during this upgrade.
-    // Patch-only installs stay quiet; unread older notes do not widen the range.
+    // Patch-only installs stay quiet unless an entry opts into force; unread older notes do not widen the range.
     const RELEASE_NOTICES = [
+      {version:'3.2.1',force:true,items:[
+        'DeepSeek Harness 0.4 升级提醒：可加载的 3.1.8/3.1.9 会通过旧包名 3.1.10 桥接版自动迁移到新包名 @kingsleyasher/dsh-knowledge-base 3.2.1；插件 3.1.8 在 DSH 0.4.0-alpha.1 上会被兼容检查拒绝加载，无法自动升级，需移除旧插件并手动安装一次 3.2.1。资料库、配置、凭据与解析状态保留。',
+        '如自动桥接未完成，请在 DSH 插件管理页移除旧插件 @local/dsh-knowledge-base → 按包名 @kingsleyasher/dsh-knowledge-base 安装或安装发布 TGZ → 完全退出并重开 DSH（含托盘）→ 核对版本与构建号；更新检查已调整为每 2 小时一次。',
+        '仓库：https://github.com/KingsleyAsher/Personal-Knowledge-Base',
+        '发布包：https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases/download/v3.2.1/local-dsh-knowledge-base-3.2.1.tgz',
+        'npm 安装命令：npm install @kingsleyasher/dsh-knowledge-base@3.2.1',
+        'DSH CLI 安装命令：dsh plugin --profile desktop add @kingsleyasher/dsh-knowledge-base@3.2.1（desktop 请替换为实际 profile 名）',
+        '完整升级文档：https://github.com/KingsleyAsher/Personal-Knowledge-Base/blob/main/docs/DSH-0.4-UPGRADE.md',
+      ]},
       {version:'3.2.0',items:['插件包名统一迁移为 @kingsleyasher/dsh-knowledge-base，与 npm 发布包和 DSH 插件更新源保持一致；3.1.8/3.1.9 用户需手动安装一次 3.2.0，之后恢复自动更新。']},
       {version:'3.1.9',items:['兼容 DeepSeek Harness 0.4.0-alpha.1 与 0.3.0-rc.5：适配冒号子服务名、会话历史分页、流程工作区目录与知识库预设。']},
       {version:'3.1.8',items:['兼容 DeepSeek Harness 0.3：规则提示、宿主鉴权、公开收集与剪藏路由、模型目录与文件操作及知识库预设恢复正常。','修复共享服务启动时的 ready.json 重命名竞争；服务异常退出后自动重新拉起，剪藏端口不可用时回退临时端口。']},
@@ -4798,8 +4807,13 @@ body:not([data-ds-dark-theme]) .kbm option{background:#fff;color:#0f1115}
         }
         // A fresh installation has no previous installed version to compare.
         if (!previous) {
-          storage.setItem(RELEASE_NOTICE_STATE_KEY, JSON.stringify({ version: currentVersion, explainedVersion: currentVersion }))
-          return null
+          const forced = notices.filter(entry => entry.version === currentVersion && entry.force === true)
+          if (!forced.length) {
+            storage.setItem(RELEASE_NOTICE_STATE_KEY, JSON.stringify({ version: currentVersion, explainedVersion: currentVersion }))
+            return null
+          }
+          storage.setItem(RELEASE_NOTICE_STATE_KEY, JSON.stringify({ version: currentVersion, explainedVersion: currentVersion, pendingFrom: currentVersion, pendingVersion: currentVersion }))
+          return { fromVersion: currentVersion, version: currentVersion, releases: forced }
         }
         compareReleaseVersions(previous, currentVersion)
         if (compareReleaseVersions(currentVersion, previous) < 0) return null
@@ -4807,7 +4821,8 @@ body:not([data-ds-dark-theme]) .kbm option{background:#fff;color:#0f1115}
         const explained = typeof state?.explainedVersion === 'string' ? state.explainedVersion : previous
         const formatMigration = isCanonicalPreviewMigration(previous, currentVersion)
         const upgraded = compareReleaseVersions(currentVersion, previous) > 0 || formatMigration
-        const show = upgraded ? shouldShowReleaseNotice(previous, currentVersion) : pendingFrom
+        const forced = notices.some(entry => entry.version === currentVersion && entry.force === true)
+        const show = upgraded ? forced || shouldShowReleaseNotice(previous, currentVersion) : pendingFrom
         if (!show) {
           storage.setItem(RELEASE_NOTICE_STATE_KEY, JSON.stringify({ version: currentVersion, explainedVersion: explained }))
           return null
@@ -4835,6 +4850,7 @@ body:not([data-ds-dark-theme]) .kbm option{background:#fff;color:#0f1115}
     const RELEASE_GITHUB_URL = 'https://github.com/KingsleyAsher/Personal-Knowledge-Base'
     const RELEASE_SITE_URL = 'https://kingsleyasher.github.io/Personal-Knowledge-Base/'
     const PROJECT_RECORD_URL = RELEASE_GITHUB_URL + '/blob/main/PROJECT-RECORD.md'
+    const UPGRADE_GUIDE_URL = RELEASE_GITHUB_URL + '/blob/main/docs/DSH-0.4-UPGRADE.md'
 
     function WorkbenchSettings() {
       const [section, setSection] = react.useState('library')
@@ -4892,7 +4908,8 @@ body:not([data-ds-dark-theme]) .kbm option{background:#fff;color:#0f1115}
               e('p', { className: 'kb-release-intro' }, '暂无更新条目，请查看完整更新记录。'),
             e('div', { className: 'kb-release-actions' },
               e('a', { href: RELEASE_GITHUB_URL, target: '_blank', rel: 'noopener noreferrer', onClick: dismiss }, '访问 GitHub ↗'),
-              e('a', { className: 'secondary', href: RELEASE_SITE_URL, target: '_blank', rel: 'noopener noreferrer', onClick: dismiss }, '访问产品网页 ↗')),
+              e('a', { className: 'secondary', href: RELEASE_SITE_URL, target: '_blank', rel: 'noopener noreferrer', onClick: dismiss }, '访问产品网页 ↗'),
+              notice.releases.some(release => release.version === '3.2.1') ? e('a', { className: 'secondary', href: UPGRADE_GUIDE_URL, target: '_blank', rel: 'noopener noreferrer', onClick: dismiss }, '查看 DSH 0.4 升级文档 ↗') : null),
             e('p', { className: 'kb-release-foot' }, '此更新说明关闭后不再显示。按 Esc 或点击遮罩可以关闭。'))),
         portalHost)
     }
@@ -4936,7 +4953,7 @@ body:not([data-ds-dark-theme]) .kbm option{background:#fff;color:#0f1115}
       void checkBuildUpdates(false)
       const checkWhenVisible = () => { if (!document.hidden) void checkBuildUpdates(false) }
       document.addEventListener('visibilitychange', checkWhenVisible)
-      const updateTimer = window.setInterval(() => { if (!document.hidden) void checkBuildUpdates(true) }, 6 * 60 * 60 * 1000)
+      const updateTimer = window.setInterval(() => { if (!document.hidden) void checkBuildUpdates(true) }, 2 * 60 * 60 * 1000)
       ctx.effect(() => () => {
         window.clearInterval(updateTimer)
         document.removeEventListener('visibilitychange', checkWhenVisible)

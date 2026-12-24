@@ -1,10 +1,10 @@
 # Recover an interrupted automatic update
 
-Current release: plugin **3.2.0**, client **2.0.3**. [简体中文](UPDATE-RECOVERY.md).
+Current release: plugin **3.2.1**, client **2.0.3**. [简体中文](UPDATE-RECOVERY.md).
 
-> **DeepSeek Harness 0.4 users:** DSH 0.4 rejects `3.1.8` at its compatibility check, and `3.1.9` cannot cross the package rename to 3.2.0 automatically. Follow the [DeepSeek Harness 0.4 upgrade guide](DSH-0.4-UPGRADE.en.md) to remove the old plugin and install 3.2.0 once. This page covers interrupted update transactions and leftover prepared receipts.
+> **DeepSeek Harness 0.4 users:** DSH 0.4 rejects `3.1.8` at its compatibility check, so remove the old plugin and install 3.2.1 once manually; `3.1.9` and `3.1.8` on DSH 0.3 auto-migrate to 3.2.1 through the legacy-name 3.1.10 bridge. Follow the [DeepSeek Harness 0.4 upgrade guide](DSH-0.4-UPGRADE.en.md). This page covers interrupted update transactions and leftover prepared receipts.
 
-The updater fix introduced in 3.0.1 is included in 3.2.0, but an older installed updater cannot run it before installation. If an abandoned prepared receipt already blocks it, save work and exit DSH and connected clients. Download `local-dsh-knowledge-base-3.2.0.tgz` and `SHA256SUMS` from the [3.2.0 release](https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases/tag/v3.2.0), verify the TGZ with `Get-FileHash -Algorithm SHA256`, and extract it into a new temporary directory.
+The updater fix introduced in 3.0.1 is included in 3.2.1, but an older installed updater cannot run it before installation. If an abandoned prepared receipt already blocks it, save work and exit DSH and connected clients. Download `local-dsh-knowledge-base-3.2.1.tgz` and `SHA256SUMS` from the [3.2.1 release](https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases/tag/v3.2.1), verify the TGZ with `Get-FileHash -Algorithm SHA256`, and extract it into a new temporary directory.
 
 In PowerShell at the extracted directory, choose the actual DSH profile (the example is desktop; do not apply to multiple profiles):
 
@@ -13,7 +13,7 @@ $kbProfile = Join-Path $env:USERPROFILE '.dsh\profiles\desktop'
 .\package\runtime\python\python.exe -I -X utf8 .\package\tools\kb-transactional-update.py cancel-prepared --profile $kbProfile
 ```
 
-Continue only on `ok: true` and phase `aborted` or `none`. Reopen DSH, check for updates, install, then reload as instructed and verify version 3.2.0 and the release build ID.
+Continue only on `ok: true` and phase `aborted` or `none`. Reopen DSH, check for updates, install, then reload as instructed and verify version 3.2.1 and the release build ID.
 
 The command archives the complete receipt under `.kb-safe-updates/superseded-*.json` and cancels only preparation. Candidates remain. It does not install, roll back or rebuild a library. Active writer locks, publishing/unknown phases and existing publication backups stop the operation. Preserve these states for diagnosis; never delete locks or commit an old receipt to force progress.
 

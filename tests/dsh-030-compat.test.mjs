@@ -67,7 +67,7 @@ test('DSH 0.4 client binds both dotted and colon-form remote sub-services', asyn
 test('plugin manifest declares its DSH compatibility range', async () => {
   const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
   assert.equal(pkg.name, '@kingsleyasher/dsh-knowledge-base')
-  assert.equal(pkg.version, '3.2.0')
+  assert.equal(pkg.version, '3.2.1')
   assert.equal(pkg.engines?.dsh, '>=0.1.1-0 <0.4.0-0 || 0.4.0-alpha.1')
 })
 
