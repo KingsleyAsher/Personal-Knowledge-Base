@@ -13,8 +13,8 @@ BRIDGE_PACKAGE = '@local/dsh-knowledge-base'
 NEW_PACKAGE = '@kingsleyasher/dsh-knowledge-base'
 BRIDGE_VERSION = '3.1.10'
 BRIDGE_NOTE = """      {version:'3.1.10',force:true,items:[
-        '旧包名桥接版本：插件将从 @local/dsh-knowledge-base 自动迁移到 @kingsleyasher/dsh-knowledge-base 3.2.1。',
-        '3.1.8 在 DSH 0.4 上仍会被兼容检查拒绝加载，需要手动安装 3.2.1；3.1.9 与 DSH 0.3 上的旧版本可自动完成桥接。',
+        '旧包名桥接版本：插件将从 @local/dsh-knowledge-base 自动迁移到 @kingsleyasher/dsh-knowledge-base 3.2.2。',
+        '3.1.8 在 DSH 0.4 上仍会被兼容检查拒绝加载，需要手动安装 3.2.2；3.1.9 与 DSH 0.3 上的旧版本可自动完成桥接。',
         '升级会保留资料库、配置、凭据与解析状态；更新检查已调整为每 2 小时一次。',
       ]},
 """

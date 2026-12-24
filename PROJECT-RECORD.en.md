@@ -2,9 +2,18 @@
 
 [English](PROJECT-RECORD.en.md) · [简体中文](PROJECT-RECORD.md)
 
-<!-- project-record-version: 3.2.1 -->
+<!-- project-record-version: 3.2.2 -->
 
-**Plugin 3.2.1 and desktop client 2.0.3 · 2026-12-24.**
+**Plugin 3.2.2 and desktop client 2.0.3 · 2026-12-24.**
+
+## 2026-12-24 · Plugin 3.2.2 · Background update preparation, mirror downloads and resume after failure
+
+- Background preparation: the Host update service adds a background preparation job. `updates.prepare` with `async: true` starts it and returns a pending state immediately, and the new `updates.prepareStatus` reports the result of the same job; callers without the flag still await completion synchronously. The client starts background preparation and polls once per second, retries transient connection failures on start or while polling, and shows a readable Chinese message on sustained disconnection noting that verified files are kept. Once download and verification finish, the existing service quiesce, transactional install and activation steps run unchanged.
+- Download sources and wait limits: with a domestic update source selected, the downloader first tries the published tarball from the npmmirror and npm package mirrors, then Gitee/GitCode digest-addressed parts, mirror raw archives and GitHub fallbacks; with the GitHub source selected, GitHub raw stays first and is followed by the npm mirrors and parts. npm mirror downloads go through the same full SHA-256 and archive preflight. Parts retry per part on 451, 429, 5xx or connection timeout. The streaming wait limit for domestic large raw archives drops from 5 minutes to 90 seconds; GitHub raw keeps 5 minutes.
+- Resume after failure: a downloaded, verified archive stays in the cache, so reopening the UI or clicking “Install new version” again after a failed automatic update reuses it and finishes installation without downloading again. Older updaters in 3.2.0/3.2.1 do not include this fix; after an update error, retry once or install 3.2.2 manually.
+- Version and docs: version bumped to 3.2.2; the desktop companion plugin manifest matches 3.2.2 and the legacy-name 3.1.10 bridge script now migrates to 3.2.2; README, DSH 0.4 upgrade guide, update-recovery guide, 3.2.2 release notes, website and developer docs sync the version, download links and automatic-update notes. Desktop client 2.0.3 is unchanged.
+
+Release artifacts: plugin 3.2.2 (build ID `cc78c273a6067102`) TGZ, `release-manifest-v2.json`, `SHA256SUMS`, update parts, website download and npm package `@kingsleyasher/dsh-knowledge-base@3.2.2` all build from the same 3.2.2 source and publish to GitHub Release (`v3.2.2`) and npm; the legacy-name bridge archive `dist/local-dsh-knowledge-base-3.1.10.tgz`, `legacy-release-manifest-v2.json` and `bridge-target-manifest.json` are regenerated for 3.2.2 and distributed with it. Desktop client remains 2.0.3.
 
 ## 2026-12-24 · Plugin 3.2.1 · Legacy-name 3.1.10 bridge, startup notice and 2-hour checks
 

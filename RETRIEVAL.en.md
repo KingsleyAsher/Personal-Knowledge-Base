@@ -2,7 +2,7 @@
 
 [English](RETRIEVAL.en.md) · [简体中文](RETRIEVAL.md)
 
-> Current release: plugin **3.2.1** / client **2.0.3**. The following preserves the retrieval notes and stage history starting from 2.1.3.
+> Current release: plugin **3.2.2** / client **2.0.3**. The following preserves the retrieval notes and stage history starting from 2.1.3.
 
 ## Exclude materials from indexing
 

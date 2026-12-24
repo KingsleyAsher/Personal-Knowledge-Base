@@ -1,3 +1,12 @@
+## 2026-12-24 · Plugin 3.2.2 · Background update preparation, mirror downloads and resume after failure
+
+- Background automatic updates: the Host update service runs download and preparation as a background job. `updates.prepare` with `async: true` returns immediately and the new `updates.prepareStatus` reports progress; the client polls once per second, retries transient connection failures and shows a readable message on sustained disconnection instead of a bare `Failed to fetch`. Older callers without `async` still await completion synchronously.
+- Download sources and timeout: domestic update sources prefer the npmmirror/npm package-mirror tarball (same full SHA-256 and archive preflight), then Gitee/GitCode digest-addressed parts, raw mirrors and GitHub fallbacks; parts retry per part on 451/429/5xx/connection timeout; the streaming wait limit for domestic large raw archives drops from 5 minutes to 90 seconds.
+- Resume after failure: a downloaded, verified archive stays cached, so reopening the UI or clicking “Install new version” again after a failure reuses it and finishes installation. Older updaters in `3.2.0`/`3.2.1` do not include this fix; after an update error, retry once or install `3.2.2` manually.
+- Version and companion: version bumped to `3.2.2`; the desktop companion plugin manifest matches `3.2.2` and the legacy-name `3.1.10` bridge migrates to `3.2.2`; desktop client `2.0.3` is unchanged.
+
+Release artifacts: plugin 3.2.2 (build ID `cc78c273a6067102`) TGZ, `release-manifest-v2.json`, `SHA256SUMS`, update parts, website download and npm package `@kingsleyasher/dsh-knowledge-base@3.2.2` all build from the same 3.2.2 source and publish to GitHub Release (`v3.2.2`) and npm; desktop client remains 2.0.3.
+
 ## 2026-12-24 · Plugin 3.2.1 · Legacy-name 3.1.10 bridge and startup upgrade notice
 
 - Legacy-name bridge: adds the `@local/dsh-knowledge-base` `3.1.10` bridge version with its archive, legacy-name manifest and preview manifest. The `3.1.8`/`3.1.9` built-in updater discovers the legacy-name feed and installs `3.1.10` automatically; the bridge accepts both legacy-name and new-name manifests, then installs `@kingsleyasher/dsh-knowledge-base@3.2.1` automatically and lets the transactional updater migrate the profile dependency, lockfile and install directory while preserving libraries, configuration, credentials and parsing state.

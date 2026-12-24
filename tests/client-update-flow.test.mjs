@@ -9,7 +9,7 @@ const factory = vm.runInNewContext(source.slice(start, source.indexOf('    let u
 const key = 'dsh-kb-update-operation'
 const target = { latestVersion: '1.1.3', buildId: '31705b475ab67f14' }
 function setup(options = {}, data = new Map()) {
-  let installed = options.active || false, installs = 0, prepares = 0, waits = 0
+  let installed = options.active || false, installs = 0, prepares = 0, waits = 0, prepareAttempts = 0, prepareStatusFailures = 0, polls = 0
   const states = []
   const storage = { getItem: (key) => data.get(key) ?? null, setItem: (key, value) => { if (options.storageFails) throw Error('blocked'); data.set(key, value) } }
   const manager = options.noManager ? null : {
@@ -29,10 +29,21 @@ function setup(options = {}, data = new Map()) {
       return (await manager.installBundle('/verified/cache/hash/package.tgz',{enabled:true,requestId:'safe-transaction'})).value
     }
     if(request.op==='updates.status')return options.updateStatus||{transactionId:'transaction-fixture',phase:'publishing'}
-    prepares++; if (options.downloadFails) throw Error(options.downloadError || 'hash mismatch')
-    return { ok: true, spec: '/verified/cache/hash/package.tgz',safeInstall:true,transactionId:'transaction-fixture', ...target, ...(options.prepared || {}) }
-  }, manager: () => manager, storage, clientVersion: () => installed && options.clientLoads !== false ? target.latestVersion : '1.1.2', notify: (state) => states.push(state), retryLater:options.retryLater, delay: async () => {} })
-  return { flow, states, data, get installs() { return installs }, get prepares() { return prepares }, get waits() { return waits }, get final() { return states.at(-1) } }
+    if(request.op==='updates.prepare'){
+      prepareAttempts++
+      if(options.prepareNetworkFailures && prepareAttempts<=options.prepareNetworkFailures) throw TypeError('Failed to fetch')
+      prepares++; if (options.downloadFails) throw Error(options.downloadError || 'hash mismatch')
+      if(options.pendingPrepare) return {ok:true,pending:true,expectedVersion:target.latestVersion}
+      return { ok: true, spec: '/verified/cache/hash/package.tgz',safeInstall:true,transactionId:'transaction-fixture', ...target, ...(options.prepared || {}) }
+    }
+    if(request.op==='updates.prepareStatus'){
+      if(options.prepareStatusNetworkFailures && prepareStatusFailures<options.prepareStatusNetworkFailures){prepareStatusFailures++;throw TypeError('Failed to fetch')}
+      if(options.statusPending && ++polls<=options.statusPending) return {ok:true,pending:true,expectedVersion:target.latestVersion}
+      if(options.prepareStatusResult) return options.prepareStatusResult
+      return { ok: true, pending:false, spec: '/verified/cache/hash/package.tgz',safeInstall:true,transactionId:'transaction-fixture', ...target, ...(options.prepared || {}) }
+    }
+  }, manager: () => manager, storage, clientVersion: () => installed && options.clientLoads !== false ? target.latestVersion : '1.1.2', notify: (state) => states.push(state), retryLater:options.retryLater, delay:options.delay||(async () => {}) })
+  return { flow, states, data, get installs() { return installs }, get prepares() { return prepares }, get prepareAttempts() { return prepareAttempts }, get waits() { return waits }, get final() { return states.at(-1) } }
 }
 test('one click downloads, delegates to native manager and verifies the active build; concurrent clicks deduplicate', async () => {
   const s = setup(); await Promise.all([s.flow.install('1.1.3'), s.flow.install('1.1.3')])
@@ -117,6 +128,25 @@ test('late reply from an old module cannot erase a newer installation record', a
 test('a legacy prepare response cannot reach the destructive native installer',async()=>{const s=setup({prepared:{safeInstall:false}});await s.flow.install('1.1.3');assert.equal(s.installs,0);assert.match(s.final.message,/安全更新协议/)});
 
 test("manual recovery help is conditional on failure",async()=>{const ok=setup();await ok.flow.install("1.1.3");assert.notEqual(ok.final.manualHelp,true);const failed=setup({application:"failed",loads:false});await failed.flow.install("1.1.3");assert.equal(failed.final.manualHelp,true)});
+
+test('background preparation is polled until the host reports the prepared package', async () => {
+  const s = setup({ pendingPrepare: true, statusPending: 2 }); await s.flow.install('1.1.3')
+  assert.equal(s.prepares, 1); assert.equal(s.installs, 1); assert.match(s.final.message, /新版本已加载/)
+})
+test('a transient network failure while starting or polling preparation is retried', async () => {
+  const s = setup({ prepareNetworkFailures: 2, pendingPrepare: true, prepareStatusNetworkFailures: 3, statusPending: 1 }); await s.flow.install('1.1.3')
+  assert.equal(s.prepareAttempts, 3); assert.equal(s.installs, 1); assert.notEqual(s.final.manualHelp, true)
+})
+test('a lost connection during preparation reports a readable retry message', async () => {
+  const s = setup({ prepareNetworkFailures: 99 }); await s.flow.install('1.1.3')
+  assert.equal(s.installs, 0); assert.equal(s.final.manualHelp, true); assert.match(s.final.message, /连接中断/); assert.doesNotMatch(s.final.message, /Failed to fetch/)
+})
+test('a host preparation failure is surfaced without starting installation', async () => {
+  for (const [options, expected] of [[{ pendingPrepare: true, prepareStatusResult: { ok: false, pending: false, code: 'UPDATE_PREPARE_FAILED', error: '安装包下载失败：Gitee 分片：HTTP 403' } }, /安装包下载失败/], [{ pendingPrepare: true, prepareStatusResult: { ok: false, pending: false, code: 'UPDATE_PREPARE_IDLE', error: '更新准备状态已失效，请重新检查更新' } }, /重新检查更新/]]) {
+    const s = setup(options); await s.flow.install('1.1.3')
+    assert.equal(s.installs, 0); assert.equal(s.final.manualHelp, true); assert.match(s.final.message, expected)
+  }
+})
 
 const legacyRecord={requestId:'legacy-request',...target,stage:'installing'}
 const quietStatus={confirmationProtocol:1,phase:'none',operationActive:false,writerBusy:false,canRetryLegacy:true,installedBuild:{version:'1.1.2',buildId:'d881ed4ff0990f64'}}

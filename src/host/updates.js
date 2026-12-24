@@ -55,7 +55,8 @@ async function sourceBytes(fetchFn, source, rel, limit, timeoutMs) {
   // Large archives may take longer than a metadata request. Bound idle time
   // between chunks, and retain a separate hard ceiling for the whole download.
   const streaming = limit > 1024 * 1024
-  const deadline = streaming ? setTimeout(() => controller.abort(), 5 * 60 * 1000) : null
+  const rawDeadlineMs = streaming ? (source.id === 'github' ? 5 * 60 * 1000 : 90 * 1000) : 0
+  const deadline = rawDeadlineMs ? setTimeout(() => controller.abort(), rawDeadlineMs) : null
   const progress = () => { if (streaming) { clearTimeout(timer); timer = setTimeout(() => controller.abort(), timeoutMs) } }
   let url = source.file(rel)
   try {
@@ -71,7 +72,7 @@ async function sourceBytes(fetchFn, source, rel, limit, timeoutMs) {
         url = new URL(location, url).href
         continue
       }
-      if (!response.ok) throw Error('HTTP ' + response.status)
+      if (!response.ok) throw Object.assign(Error('HTTP ' + response.status), { status: response.status })
       progress()
       if (!response.body) throw Error('更新源未返回内容')
       if ((response.headers.get('content-type') || '').toLowerCase().includes('text/html')) { await response.body.cancel(); throw Error('更新源返回网页，无法作为下载文件') }
@@ -207,22 +208,32 @@ export function createUpdateDownloader({ checker, cacheDir, fetch: fetchFn = glo
     const temporary = target + '.' + randomUUID() + '.tmp'
     const sources = selectedSources(release.sourceIds || ['github'])
     sources.sort((a,b) => (a.id === release.sourceId ? -1 : b.id === release.sourceId ? 1 : 0))
-    const mirrors = [...sources]
-    // Domestic raw endpoints can reject a large binary but serve small text
-    // files. Parts have fixed, digest-addressed paths and are not executable
-    // until the assembled archive passes the same full preflight below.
-    for (const mirror of mirrors.filter(s => s.id !== 'github')) sources.push({ ...mirror, id: mirror.id + '-parts', name: mirror.name + ' 分片', parts: true })
+    // The npm tarball is byte-identical to the release archive. Domestic npm
+    // mirrors serve it quickly and are not subject to raw-file moderation.
+    const npmName = UPDATE_PACKAGE_NAMES.at(-1)
+    const npmUrl = host => 'https://' + host + '/' + npmName + '/-/' + npmName.split('/').pop() + '-' + encodeURIComponent(expectedVersion) + '.tgz'
+    const npmSources = [
+      { id: 'npmmirror', name: 'npmmirror', hosts: ['registry.npmmirror.com', 'cdn.npmmirror.com'], file: () => npmUrl('registry.npmmirror.com') },
+      { id: 'npm', name: 'npm', hosts: ['registry.npmjs.org'], file: () => npmUrl('registry.npmjs.org') },
+    ]
+    // Domestic raw endpoints can reject a large binary or trickle it for
+    // minutes before failing. Their fixed, digest-addressed text parts are
+    // small and reliable, so try them before any large raw archive. Parts are
+    // not executable until the assembled archive passes the same full
+    // preflight below.
+    const partsSources = sources.filter(s => s.id !== 'github').map(mirror => ({ ...mirror, id: mirror.id + '-parts', name: mirror.name + ' 分片', parts: true }))
+    const ordered = release.sourceId && release.sourceId !== 'github' ? [...npmSources, ...partsSources, ...sources] : [...sources, ...npmSources, ...partsSources]
     // Raw mirrors can expose a new manifest while denying the larger archive.
     // Use fixed maintainer-owned distribution endpoints, never manifest URLs.
-    if (sources.some(s => s.id === 'github')) {
-      sources.push({ id: 'github-pages', name: 'GitHub Pages', hosts: ['kingsleyasher.github.io'],
+    if (ordered.some(s => s.id === 'github')) {
+      ordered.push({ id: 'github-pages', name: 'GitHub Pages', hosts: ['kingsleyasher.github.io'],
         file: () => 'https://kingsleyasher.github.io/Personal-Knowledge-Base/downloads/' + encodeURIComponent(release.tgz) })
-      sources.push({ id: 'github-release', name: 'GitHub Release', hosts: ['github.com', 'release-assets.githubusercontent.com', 'objects.githubusercontent.com'],
+      ordered.push({ id: 'github-release', name: 'GitHub Release', hosts: ['github.com', 'release-assets.githubusercontent.com', 'objects.githubusercontent.com'],
         file: () => UPDATE_REPOSITORY + '/releases/download/v' + encodeURIComponent(expectedVersion) + '/' + encodeURIComponent(release.tgz) })
     }
     const errors = []
     try {
-      for (const source of sources) {
+      for (const source of ordered) {
         try {
           let raw
           if (source.parts) {
@@ -232,11 +243,21 @@ export function createUpdateDownloader({ checker, cacheDir, fetch: fetchFn = glo
               while (!failed && next < count) {
                 const index = next++, bytes = Math.min(UPDATE_PART_BYTES, release.bytes - index * UPDATE_PART_BYTES)
                 const rel = 'dist/update-parts/' + release.sha256 + '/' + String(index).padStart(4, '0') + '.b64'
-                const encoded = await sourceBytes(fetchFn, source, rel, Math.ceil(bytes / 3) * 4 + 1, timeoutMs)
-                const text = encoded.toString('utf8').trim()
-                if (text.length % 4 || !/^[A-Za-z0-9+/]*={0,2}$/.test(text)) throw Error('更新分片编码无效')
-                const part = Buffer.from(text, 'base64')
-                if (part.length !== bytes) throw Error('更新分片大小不符')
+                let part
+                for (let attempt = 0; ; attempt++) {
+                  try {
+                    const encoded = await sourceBytes(fetchFn, source, rel, Math.ceil(bytes / 3) * 4 + 1, timeoutMs)
+                    const text = encoded.toString('utf8').trim()
+                    if (text.length % 4 || !/^[A-Za-z0-9+/]*={0,2}$/.test(text)) throw Error('更新分片编码无效')
+                    part = Buffer.from(text, 'base64')
+                    if (part.length !== bytes) throw Error('更新分片大小不符')
+                    break
+                  } catch (error) {
+                    const transient = error.status === 451 || error.status === 429 || error.status >= 500 || error.message === '连接超时'
+                    if (!transient || attempt >= 2) throw error
+                    await new Promise(resolve => setTimeout(resolve, 250 * (attempt + 1)))
+                  }
+                }
                 parts[index] = part
               }
             }).map(work => work.catch(error => { failed = true; throw error })))

@@ -1,10 +1,10 @@
 # 插件 3.1.9 · DeepSeek Harness 0.4.0-alpha.1 与 0.3.0-rc.5 兼容
 
-> **受影响版本提醒：** 3.1.9 可在 DeepSeek Harness 0.4.0-alpha.1 与 0.3.x 上加载；更新源会通过旧包名清单提供 3.1.10 桥接版，3.1.9 会自动升级到桥接版并继续迁移到新包名 `@kingsleyasher/dsh-knowledge-base` 的 3.2.1（资料库、配置与解析状态保留）。若自动桥接失败，请移除旧插件后手动安装一次 3.2.1。
+> **受影响版本提醒：** 3.1.9 可在 DeepSeek Harness 0.4.0-alpha.1 与 0.3.x 上加载；更新源会通过旧包名清单提供 3.1.10 桥接版，3.1.9 会自动升级到桥接版并继续迁移到新包名 `@kingsleyasher/dsh-knowledge-base` 的 3.2.2（资料库、配置与解析状态保留）。若自动桥接失败，请移除旧插件后手动安装一次 3.2.2。
 >
-> 仓库：[KingsleyAsher/Personal-Knowledge-Base](https://github.com/KingsleyAsher/Personal-Knowledge-Base) · 发布包：[local-dsh-knowledge-base-3.2.1.tgz](https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases/download/v3.2.1/local-dsh-knowledge-base-3.2.1.tgz) · npm 包：[`@kingsleyasher/dsh-knowledge-base@3.2.1`](https://www.npmjs.com/package/@kingsleyasher/dsh-knowledge-base)
+> 仓库：[KingsleyAsher/Personal-Knowledge-Base](https://github.com/KingsleyAsher/Personal-Knowledge-Base) · 发布包：[local-dsh-knowledge-base-3.2.2.tgz](https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases/download/v3.2.2/local-dsh-knowledge-base-3.2.2.tgz) · npm 包：[`@kingsleyasher/dsh-knowledge-base@3.2.2`](https://www.npmjs.com/package/@kingsleyasher/dsh-knowledge-base)
 >
-> npm 安装命令：`npm install @kingsleyasher/dsh-knowledge-base@3.2.1` · DSH CLI 安装到 `desktop` profile：`dsh plugin --profile desktop add @kingsleyasher/dsh-knowledge-base@3.2.1`（profile 名按实际环境替换）。完整步骤见 [DeepSeek Harness 0.4 用户升级说明](../DSH-0.4-UPGRADE.md)。
+> npm 安装命令：`npm install @kingsleyasher/dsh-knowledge-base@3.2.2` · DSH CLI 安装到 `desktop` profile：`dsh plugin --profile desktop add @kingsleyasher/dsh-knowledge-base@3.2.2`（profile 名按实际环境替换）。完整步骤见 [DeepSeek Harness 0.4 用户升级说明](../DSH-0.4-UPGRADE.md)。
 
 日期：2026-12-24。
 

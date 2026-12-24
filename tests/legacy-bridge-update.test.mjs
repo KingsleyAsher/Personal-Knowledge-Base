@@ -63,7 +63,7 @@ function domesticFetch(url) {
   return splitFetch(value)
 }
 
-test('legacy 3.1.8 updater accepts the old-name bridge while the bridge and 3.2.1 follow split feeds', async () => {
+test('legacy 3.1.8 updater accepts the old-name bridge while the bridge and 3.2.2 follow split feeds', async () => {
   const temp = mkdtempSync(path.join(os.tmpdir(), 'kb-legacy-bridge-'))
   try {
     const old = await import(oldUpdater(path.join(temp, 'old')))
@@ -91,21 +91,21 @@ test('legacy 3.1.8 updater accepts the old-name bridge while the bridge and 3.2.
     assert.deepEqual([...bridge.UPDATE_PACKAGE_NAMES], ['@local/dsh-knowledge-base', '@kingsleyasher/dsh-knowledge-base'])
     const bridgeResult = await bridge.createUpdateChecker({ currentVersion: '3.1.10', fetch: domesticFetch }).check()
     assert.equal(bridgeResult.ok, true)
-    assert.equal(bridgeResult.latestVersion, '3.2.1')
+    assert.equal(bridgeResult.latestVersion, '3.2.2')
     assert.equal(bridgeResult.updateAvailable, true)
     assert.equal(bridgeResult.autoInstallEligible, true)
     assert.equal(bridgeResult.sourceId, 'gitee')
     assert.equal(JSON.parse(readFileSync(path.join(root, 'bridge-target-manifest.json'), 'utf8')).sha256, release.sha256)
     const bridgeDownloader = bridge.createUpdateDownloader({ checker: bridge.createUpdateChecker({ currentVersion: '3.1.10', fetch: domesticFetch }), cacheDir: path.join(temp, 'bridge-cache'), fetch: domesticFetch })
-    const bridgeDownload = await bridgeDownloader.prepare({ expectedVersion: '3.2.1' })
+    const bridgeDownload = await bridgeDownloader.prepare({ expectedVersion: '3.2.2' })
     assert.equal(bridgeDownload.downloadSource, 'gitee-parts')
     assert.equal(bridgeDownload.sha256, release.sha256)
     assert.equal(bridge.verifyUpdateArchive(readFileSync(bridgeDownload.spec), bridgeResult).name, '@kingsleyasher/dsh-knowledge-base')
 
     assert.equal(UPDATE_INTERVAL_MS, 2 * 60 * 60 * 1000)
-    const current = await createUpdateChecker({ currentVersion: '3.2.1', fetch: splitFetch }).check()
+    const current = await createUpdateChecker({ currentVersion: '3.2.2', fetch: splitFetch }).check()
     assert.equal(current.ok, true)
-    assert.equal(current.latestVersion, '3.2.1')
+    assert.equal(current.latestVersion, '3.2.2')
     assert.equal(current.updateAvailable, false)
     assert.equal(current.sourceStatus.find(source => source.id === 'gitee').ok, false)
     assert.equal(verifyUpdateArchive(releaseRaw, { ...release, latestVersion: release.version }).name, '@kingsleyasher/dsh-knowledge-base')

@@ -49,29 +49,64 @@ test('reject login HTML, unsafe redirects, oversized and missing manifests; prev
   assert.match(result.sourceStatus[1].error, /网页/)
   assert.match(result.sourceStatus[2].error, /大小/)
 })
-test('download falls through 403 and corrupt bytes to a verified GitHub package', async t => {
+test('download tries domestic parts first and falls through 403 and corrupt bytes to a verified GitHub package', async t => {
   const {manifest,raw}=await publishedFixture()
   const release = { ...manifest, ok: true, updateAvailable: true, latestVersion: manifest.version, bytes: raw.length, sha256: createHash('sha256').update(raw).digest('hex'), sourceId: 'gitee', sourceIds: ['gitee','gitcode','github'] }
   const cacheDir = await mkdtemp(path.join(os.tmpdir(), 'kb-mirrors-')); t.after(() => rm(cacheDir, { force: true, recursive: true }))
   const urls = []
   const d = createUpdateDownloader({ checker: { check: async () => release }, cacheDir, fetch: async url => {
     urls.push(url)
+    if (url.includes('npmmirror') || url.includes('registry.npmjs.org')) return new Response('', { status: 404 })
     if (url.includes('gitee.com')) return new Response('', { status: 403 })
     if (url.includes('gitcode')) return new Response(Buffer.alloc(raw.length))
     return new Response(raw)
   } })
   const result = await d.prepare({ expectedVersion: release.version })
-  assert.equal(result.downloadSource, 'github'); assert.equal(urls.length, 3)
+  assert.equal(result.downloadSource, 'github'); assert.equal(urls.at(-1), `https://raw.githubusercontent.com/KingsleyAsher/Personal-Knowledge-Base/main/dist/${manifest.tgz}`)
+  assert.ok(urls.some(url => url.startsWith(`https://gitee.com/KingsleyAsher/Personal-Knowledge-Base/raw/main/dist/update-parts/${release.sha256}/`)))
   assert.deepEqual(await readFile(result.spec), raw)
 })
-test('GitCode API alone can download a verified package anonymously', async t => {
+test('GitCode API alone serves verified parts anonymously', async t => {
   const {manifest,raw}=await publishedFixture()
   const release = { ...manifest, ok: true, updateAvailable: true, latestVersion: manifest.version, bytes: raw.length, sha256: createHash('sha256').update(raw).digest('hex'), sourceId: 'gitcode', sourceIds: ['gitcode'] }
   const cacheDir = await mkdtemp(path.join(os.tmpdir(), 'kb-gitcode-')); t.after(() => rm(cacheDir, { force: true, recursive: true }))
   const d = createUpdateDownloader({ checker: { check: async () => release }, cacheDir, fetch: async (url, options) => {
-    assert(url.includes('/api/v5/repos/KingsleyAsher/Personal-Knowledge-Base/raw/dist/') && url.endsWith('?ref=main'))
+    if (!url.includes('gitcode.com')) return new Response('', { status: 404 })
+    assert(url.startsWith(`https://api.gitcode.com/api/v5/repos/KingsleyAsher/Personal-Knowledge-Base/raw/dist/update-parts/${release.sha256}/`) && url.endsWith('.b64?ref=main'))
     assert(!options.headers.authorization && !options.headers.cookie)
-    return new Response(raw)
+    const index = Number(url.match(/(\d+)\.b64\?/)[1])
+    return new Response(raw.subarray(index * 384 * 1024, (index + 1) * 384 * 1024).toString('base64'))
   } })
-  assert.equal((await d.prepare({ expectedVersion: release.version })).downloadSource, 'gitcode')
+  assert.equal((await d.prepare({ expectedVersion: release.version })).downloadSource, 'gitcode-parts')
+})
+test('domestic download prefers the npm mirror tarball', async t => {
+  const {manifest,raw}=await publishedFixture()
+  const release = { ...manifest, ok: true, updateAvailable: true, latestVersion: manifest.version, bytes: raw.length, sha256: createHash('sha256').update(raw).digest('hex'), sourceId: 'gitee', sourceIds: ['gitee','gitcode','github'] }
+  const cacheDir = await mkdtemp(path.join(os.tmpdir(), 'kb-npm-')); t.after(() => rm(cacheDir, { force: true, recursive: true }))
+  const urls = []
+  const d = createUpdateDownloader({ checker: { check: async () => release }, cacheDir, fetch: async url => {
+    urls.push(url)
+    if (url === `https://registry.npmmirror.com/@kingsleyasher/dsh-knowledge-base/-/dsh-knowledge-base-${release.version}.tgz`) return new Response(raw)
+    return new Response('', { status: 404 })
+  } })
+  const result = await d.prepare({ expectedVersion: release.version })
+  assert.equal(result.downloadSource, 'npmmirror')
+  assert.equal(urls.length, 1)
+  assert.deepEqual(await readFile(result.spec), raw)
+})
+test('parts retry a transient moderation response and still assemble the package', async t => {
+  const {manifest,raw}=await publishedFixture()
+  const release = { ...manifest, ok: true, updateAvailable: true, latestVersion: manifest.version, bytes: raw.length, sha256: createHash('sha256').update(raw).digest('hex'), sourceId: 'gitcode', sourceIds: ['gitcode'] }
+  const cacheDir = await mkdtemp(path.join(os.tmpdir(), 'kb-parts-retry-')); t.after(() => rm(cacheDir, { force: true, recursive: true }))
+  let blocked = 0
+  const d = createUpdateDownloader({ checker: { check: async () => release }, cacheDir, fetch: async url => {
+    if (!url.includes('gitcode.com')) return new Response('', { status: 404 })
+    const index = Number(url.match(/(\d+)\.b64\?/)[1])
+    if (index === 1 && blocked++ === 0) return new Response('', { status: 451 })
+    return new Response(raw.subarray(index * 384 * 1024, (index + 1) * 384 * 1024).toString('base64'))
+  } })
+  const result = await d.prepare({ expectedVersion: release.version })
+  assert.equal(result.downloadSource, 'gitcode-parts')
+  assert.equal(blocked, 2)
+  assert.deepEqual(await readFile(result.spec), raw)
 })

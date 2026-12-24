@@ -3468,10 +3468,31 @@ body:not([data-ds-dark-theme]) .kbm option{background:#fff;color:#0f1115}
           else {const checked=reply?.ok&&reply.value===null?await inspectPending(record,true):null;if(!checked?.resolution)await resolveLoaded(record)}
         } catch { await resolveLoaded(record) }
       }
+      const isNetworkFailure = (error) => /Failed to fetch|fetch failed|NetworkError|Load failed/i.test(String(error?.message || error))
+      async function prepareUpdate(expectedVersion) {
+        let result, failures = 0
+        for (;;) {
+          try { result = await api({ op: 'updates.prepare', expectedVersion, async: true }); failures = 0; break }
+          catch (error) {
+            if (!isNetworkFailure(error) || ++failures >= 5) throw error
+            await delay(1000)
+          }
+        }
+        // The host downloads and stages in the background; polling keeps every
+        // request short even when a mirror takes several minutes.
+        for (let polls = 0; result?.ok === true && result.pending === true; polls++) {
+          if (polls >= 3600) throw Error('更新下载校验时间较长，请稍后重试；已下载的校验文件会保留。')
+          await delay(1000)
+          try { result = await api({ op: 'updates.prepareStatus', expectedVersion }); failures = 0 }
+          catch { if (++failures >= 30) throw Error('与更新服务的连接中断，请稍后重试；已下载的校验文件会保留。') }
+        }
+        return result
+      }
       const serialized = (task) => {
         if (running) return running
         running = Promise.resolve().then(task).catch((error) => {
-          const message = String(error.message || error)
+          const raw = String(error.message || error)
+          const message = isNetworkFailure(error) ? '与更新服务的连接中断，请稍后重试；已下载的校验文件会保留。' : raw
           show(message, { manualHelp:true, allSourcesFailed: message.startsWith('安装包下载失败：') })
         }).finally(() => { running = null })
         return running
@@ -3489,7 +3510,7 @@ body:not([data-ds-dark-theme]) .kbm option{background:#fff;color:#0f1115}
           const remote = manager()
           if (typeof remote?.installBundle !== 'function' || typeof remote?.waitForInstall !== 'function') throw Error('当前宿主未提供客户端安装接口，请使用宿主插件管理器')
           show('正在下载并校验安装包…', { busy: true })
-          const prepared = await api({ op: 'updates.prepare', expectedVersion })
+          const prepared = await prepareUpdate(expectedVersion)
           if (!prepared?.ok || prepared.latestVersion !== expectedVersion || !/^[a-f0-9]{16}$/.test(prepared.buildId || '') || typeof prepared.spec !== 'string') throw Error(prepared?.error || '下载结果无效')
           if(prepared.safeInstall!==true || !prepared.transactionId)throw Error('当前宿主没有安全更新协议，旧版本保持不变，请使用过渡安装入口。')
           const record = { requestId: 'kb-update-' + Date.now() + '-' + Math.random().toString(36).slice(2), latestVersion: prepared.latestVersion, buildId: prepared.buildId, stage: 'installing', transactionId:prepared.transactionId, hotActivation:prepared.hotActivation===true }
@@ -4651,11 +4672,15 @@ body:not([data-ds-dark-theme]) .kbm option{background:#fff;color:#0f1115}
     }
     // END GENERATED TODO LIFECYCLE UI
 
-    const RELEASE_VERSION = '3.2.1'
+    const RELEASE_VERSION = '3.2.2'
     const RELEASE_NOTICE_STATE_KEY = 'dsh-kb-release-state'
     // Keep shipped releases for summaries of versions skipped during this upgrade.
     // Patch-only installs stay quiet unless an entry opts into force; unread older notes do not widen the range.
     const RELEASE_NOTICES = [
+      {version:'3.2.2',items:[
+        '修复自动更新在慢速镜像或被内容审查拦截的分片下超时，界面提示“Failed to fetch / 自动更新未完成”的问题：下载与准备改为宿主后台任务，界面轮询进度；优先使用 npmmirror/npm 包镜像与 Gitee/GitCode 分片（分片暂时性失败自动重试），并缩短国内直链的等待上限。',
+        '已下载的校验安装包会保留复用；自动更新失败后重新打开界面或再次点击“安装新版本”即可继续安装。仍使用 3.2.0/3.2.1 的用户若自动更新报错，请重试一次或手动安装 3.2.2。',
+      ]},
       {version:'3.2.1',force:true,items:[
         'DeepSeek Harness 0.4 升级提醒：可加载的 3.1.8/3.1.9 会通过旧包名 3.1.10 桥接版自动迁移到新包名 @kingsleyasher/dsh-knowledge-base 3.2.1；插件 3.1.8 在 DSH 0.4.0-alpha.1 上会被兼容检查拒绝加载，无法自动升级，需移除旧插件并手动安装一次 3.2.1。资料库、配置、凭据与解析状态保留。',
         '如自动桥接未完成，请在 DSH 插件管理页移除旧插件 @local/dsh-knowledge-base → 按包名 @kingsleyasher/dsh-knowledge-base 安装或安装发布 TGZ → 完全退出并重开 DSH（含托盘）→ 核对版本与构建号；更新检查已调整为每 2 小时一次。',

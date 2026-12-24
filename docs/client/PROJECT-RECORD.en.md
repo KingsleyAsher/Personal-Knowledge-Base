@@ -2,9 +2,13 @@
 
 [English](PROJECT-RECORD.en.md) · [简体中文](PROJECT-RECORD.md)
 
-<!-- project-record-version: 3.2.1 -->
+<!-- project-record-version: 3.2.2 -->
 
-**Source versions: plugin 3.2.1 / client 2.0.3 · Updated 2026-12-24.**
+**Source versions: plugin 3.2.2 / client 2.0.3 · Updated 2026-12-24.**
+
+## 2026-12-24 · Plugin 3.2.2 · Background automatic-update preparation and mirror downloads
+
+The shared core ships with plugin 3.2.2, running automatic-update download and preparation as a Host background job that the UI polls while retrying transient disconnects; downloads prefer the npmmirror/npm package mirror and Gitee/GitCode digest-addressed parts, parts retry on transient failures, and verified archives stay cached for reuse. Client 2.0.3 is unchanged and does not need reinstalling. See the [unified project record](../../PROJECT-RECORD.en.md) and [plugin 3.2.2 notes](../releases/plugin-3.2.2.en.md).
 
 ## 2026-12-24 · Plugin 3.2.1 · Legacy-name 3.1.10 bridge and startup notice
 

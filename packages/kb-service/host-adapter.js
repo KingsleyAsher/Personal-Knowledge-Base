@@ -138,6 +138,7 @@ export async function mountServiceHost(ctx, config, { isLiveKnowledgeGrant, gate
         if(body.op==='updates.install')return send(res,200,await updates.install(body))
         if(body.op==='updates.status')return send(res,200,await updates.status())
         if(body.op==='updates.prepare')return send(res,200,await updates.prepare(body))
+        if(body.op==='updates.prepareStatus')return send(res,200,updates.prepareStatus(body))
         if(body.op==='pick-dir'){const cap=ctx.get('directoryPicker')?.capability();if(cap?.kind!=='native'||!cap.pick)return send(res,200,{ok:false,reason:'no-directory-picker'});const path=await cap.pick(AbortSignal.timeout(300000));return send(res,200,{ok:true,path,canceled:!path});}
         if(body.op==='atlas.file-action'){const f=await client.call('desktop.stat',{path:body.path}),s=await sharedStatus(),c=controllerScope?.get('sessionController'),open=typeof c?.openWorkspacePath==='function'?(req,sig)=>c.openWorkspacePath(req,sig):desktopFilesScope?(req,sig)=>desktopFilesScope.get('desktopFiles').open(req,sig):null;if(!open)throw Error('DSH 本机文件操作未连接');return send(res,200,{ok:true,...await open({path:path.join(s.kbPath,f.path),action:body.action},AbortSignal.timeout(15000))});}
         if(body.op==='status') return send(res,200,{ok:true,status:await sharedStatus()})
