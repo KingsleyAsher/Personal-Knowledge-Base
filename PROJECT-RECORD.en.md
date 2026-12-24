@@ -6,6 +6,12 @@
 
 **Plugin 3.2.0 and desktop client 2.0.3 · 2026-12-24.**
 
+## 2026-12-24 · Documentation update · DeepSeek Harness 0.4 upgrade guide
+
+- Added the Chinese and English [DeepSeek Harness 0.4 upgrade guide](docs/DSH-0.4-UPGRADE.en.md) with the compatibility matrix, preparation, steps to remove the old plugin and install 3.2.0 once, FAQ, and data-preservation notes.
+- Clarifies that DSH 0.4 rejects `3.1.8` at the `engines.dsh` compatibility check, so it cannot auto-update, while `3.1.9` loads but its updater accepts only the old package name and cannot cross the rename automatically; both need one manual 3.2.0 install.
+- README, update recovery, the 3.2.0 release notes, and the website now link to the guide. Published 3.2.0 artifacts and the npm package are unchanged; this is a source-repository documentation update.
+
 ## 2026-12-24 · Plugin 3.2.0 · Unified package name @kingsleyasher/dsh-knowledge-base
 
 - Source and plugin declarations: `package.json`, `cordis.patch.yml`, the client module id, update-manifest and archive checks, the transactional updater, the offline installer, release tools and the preview manifest now use `@kingsleyasher/dsh-knowledge-base`. `package.json` drops `private`, adds the repository URL and moves to version 3.2.0. DSH plugin management queries versions by npm package name, so the matching npm package is recognized for subsequent automatic updates; the in-plugin updater accepts only manifests and archives under the new name.

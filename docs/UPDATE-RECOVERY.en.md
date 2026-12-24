@@ -2,6 +2,8 @@
 
 Current release: plugin **3.2.0**, client **2.0.3**. [简体中文](UPDATE-RECOVERY.md).
 
+> **DeepSeek Harness 0.4 users:** DSH 0.4 rejects `3.1.8` at its compatibility check, and `3.1.9` cannot cross the package rename to 3.2.0 automatically. Follow the [DeepSeek Harness 0.4 upgrade guide](DSH-0.4-UPGRADE.en.md) to remove the old plugin and install 3.2.0 once. This page covers interrupted update transactions and leftover prepared receipts.
+
 The updater fix introduced in 3.0.1 is included in 3.2.0, but an older installed updater cannot run it before installation. If an abandoned prepared receipt already blocks it, save work and exit DSH and connected clients. Download `local-dsh-knowledge-base-3.2.0.tgz` and `SHA256SUMS` from the [3.2.0 release](https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases/tag/v3.2.0), verify the TGZ with `Get-FileHash -Algorithm SHA256`, and extract it into a new temporary directory.
 
 In PowerShell at the extracted directory, choose the actual DSH profile (the example is desktop; do not apply to multiple profiles):

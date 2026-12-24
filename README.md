@@ -8,6 +8,8 @@
 
 > **Plugin 3.2.0** uses the unified npm package name `@kingsleyasher/dsh-knowledge-base` and adds DeepSeek Harness 0.4.0-alpha.1 and 0.3.0-rc.5 compatibility. Users on 3.1.8/3.1.9 must install 3.2.0 manually once; automatic updates resume afterwards. Desktop client 2.0.3 is available as an unsigned installer.
 
+> **DeepSeek Harness 0.4 users:** DSH 0.4 rejects 3.1.8 at its compatibility check, so it cannot auto-update; 3.1.9 loads, but its updater recognizes only the old package name and cannot cross to the new name. Both versions need the old plugin removed and one manual 3.2.0 install; libraries and configuration are preserved. See the [DeepSeek Harness 0.4 upgrade guide](docs/DSH-0.4-UPGRADE.en.md).
+
 > **Update recovery patch:** fixes abandoned prepared receipts. An already blocked older updater needs the [one-time safe recovery](docs/UPDATE-RECOVERY.en.md) before a normal update.
 
 
@@ -49,7 +51,7 @@ Run the EXE to install. The bundled-runtime package includes its runtime. This i
 
 **[Download local-dsh-knowledge-base-3.2.0.tgz](https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases/download/v3.2.0/local-dsh-knowledge-base-3.2.0.tgz)** · [Release notes and assets](https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases/tag/v3.2.0)
 
-Install the TGZ through DSH plugin management, or install directly by package name `@kingsleyasher/dsh-knowledge-base` from npm (recommended; DSH can then check and auto-update it from the plugin page). Users on the old 3.1.8/3.1.9 package name must remove the old plugin and install 3.2.0 manually once; automatic updates resume afterwards. GitHub highlights only one Latest release, but both products have independent releases. Use the product links above or browse [all Releases](https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases).
+Install the TGZ through DSH plugin management, or install directly by package name `@kingsleyasher/dsh-knowledge-base` from npm (recommended; DSH can then check and auto-update it from the plugin page). Users on the old 3.1.8/3.1.9 package name must remove the old plugin and install 3.2.0 manually once; automatic updates resume afterwards. DeepSeek Harness 0.4 users should follow the [DSH 0.4 upgrade guide](docs/DSH-0.4-UPGRADE.en.md). GitHub highlights only one Latest release, but both products have independent releases. Use the product links above or browse [all Releases](https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases).
 
 Source, issues and future releases are maintained here. In [Releases](https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases), choose the correct product: Windows Setup.exe for the client, TGZ for the plugin.
 

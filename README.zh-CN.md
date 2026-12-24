@@ -8,6 +8,8 @@
 
 > **当前版本**为插件 3.2.0 和客户端 2.0.3。插件包名已统一为 `@kingsleyasher/dsh-knowledge-base`，兼容 DeepSeek Harness 0.4.0-alpha.1 与 0.3.0-rc.5。3.1.8/3.1.9 用户需手动安装一次 3.2.0，之后恢复自动更新。客户端安装器未签名，需空目录安装。
 
+> **DSH 0.4 用户请看：** 3.1.8 会被 DSH 0.4 的兼容检查拒绝加载，无法自动升级；3.1.9 可运行但内置更新器只认旧包名，也无法自动跨包名。两者均需移除旧插件并手动安装一次 3.2.0，资料库与配置保留。完整步骤见 [DeepSeek Harness 0.4 用户升级说明](docs/DSH-0.4-UPGRADE.md)。
+
 > **自动更新补丁：** 修复历史准备事务阻塞；已被旧更新器阻塞时，先按[一次性安全恢复说明](docs/UPDATE-RECOVERY.md)处理，再正常更新。
 
 
@@ -49,7 +51,7 @@
 
 **[下载 local-dsh-knowledge-base-3.2.0.tgz](https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases/download/v3.2.0/local-dsh-knowledge-base-3.2.0.tgz)** · [版本说明与全部附件](https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases/tag/v3.2.0)
 
-通过 DSH 插件管理器安装 TGZ，或直接按包名 `@kingsleyasher/dsh-knowledge-base` 从 npm 安装（推荐，之后可在插件页检查并自动更新）。3.1.8/3.1.9 旧包名用户需先移除旧插件并手动安装一次 3.2.0，之后恢复自动更新。GitHub 首页只突出显示一个 Latest，但两个产品都有独立 Release；请使用上面的对应入口或查看 [全部 Releases](https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases)。
+通过 DSH 插件管理器安装 TGZ，或直接按包名 `@kingsleyasher/dsh-knowledge-base` 从 npm 安装（推荐，之后可在插件页检查并自动更新）。3.1.8/3.1.9 旧包名用户需先移除旧插件并手动安装一次 3.2.0，之后恢复自动更新；DSH 0.4 用户按 [DSH 0.4 升级说明](docs/DSH-0.4-UPGRADE.md) 操作。GitHub 首页只突出显示一个 Latest，但两个产品都有独立 Release；请使用上面的对应入口或查看 [全部 Releases](https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases)。
 
 所有后续源码、问题反馈和发布统一放在本仓库。访问 [Releases](https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases)，按产品名称选择文件：客户端使用 Windows Setup.exe，插件使用 TGZ。不要将插件包当作客户端安装程序。
 
