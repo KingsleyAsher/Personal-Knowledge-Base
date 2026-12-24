@@ -63,6 +63,25 @@ test('legacy 3.1.8 updater accepts the old-name bridge while the bridge and 3.2.
     assert.equal(oldResult.sourceId, 'gitee')
     assert.equal(old.verifyUpdateArchive(legacyRaw, oldResult).name, '@local/dsh-knowledge-base')
 
+    const parts = readFileSync(path.join(root, 'dist', 'update-parts', legacyManifest.sha256, '0000.b64'), 'utf8').trim()
+    assert.ok(Buffer.from(parts, 'base64').length <= 384 * 1024)
+    const fetchDomestic = async (url, options) => {
+      const value = String(url)
+      if (value.includes('/dist/update-parts/')) {
+        const relative = value.split('/raw/main/')[1]
+        assert.ok(relative.startsWith('dist/update-parts/' + legacyManifest.sha256 + '/'))
+        return new Response(readFileSync(path.join(root, relative)))
+      }
+      if (value.endsWith('.tgz')) return new Response('', { status: 403 })
+      return splitFetch(value, options)
+    }
+    const oldChecker = old.createUpdateChecker({ currentVersion: '3.1.8', fetch: fetchDomestic })
+    const downloader = old.createUpdateDownloader({ checker: oldChecker, cacheDir: path.join(temp, 'cache'), fetch: fetchDomestic })
+    const downloaded = await downloader.prepare({ expectedVersion: '3.1.10' })
+    assert.equal(downloaded.downloadSource, 'gitee-parts')
+    assert.equal(downloaded.sha256, legacyManifest.sha256)
+    assert.equal(old.verifyUpdateArchive(readFileSync(downloaded.spec), oldResult).version, '3.1.10')
+
     unpack(legacyRaw, path.join(temp, 'bridge'))
     const bridge = await import(pathToFileURL(path.join(temp, 'bridge/src/host/updates.js')).href)
     assert.equal(bridge.UPDATE_INTERVAL_MS, 2 * 60 * 60 * 1000)

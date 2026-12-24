@@ -135,6 +135,12 @@ def main():
         'files': [{'path': rel, 'bytes': len(data), 'sha256': sha(data)} for rel, data in sorted(files.items())],
         'validation': {'productionInstalled': False, 'formalRuntimeVerified': False, 'realModelAnswerVerified': False, 'realCloudApiTested': False},
     }
+    parts = ROOT / 'dist' / 'update-parts' / manifest['sha256']
+    parts.mkdir(parents=True, exist_ok=True)
+    part_bytes = 384 * 1024
+    for index, offset in enumerate(range(0, len(raw), part_bytes)):
+        (parts / (str(index).zfill(4) + '.b64')).write_bytes(base64.b64encode(raw[offset:offset + part_bytes]))
+    assert b''.join(base64.b64decode(p.read_bytes(), validate=True) for p in sorted(parts.glob('*.b64'))) == raw
     (ROOT / 'legacy-release-manifest-v2.json').write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     (ROOT / 'legacy-preview-manifest.json').write_text(json.dumps({'package': BRIDGE_PACKAGE, 'channel': 'preview', 'active': False}, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     print(json.dumps({k: manifest[k] for k in ['package', 'version', 'buildId', 'bytes', 'sha256', 'packageFileCount']}, ensure_ascii=False, indent=2))
