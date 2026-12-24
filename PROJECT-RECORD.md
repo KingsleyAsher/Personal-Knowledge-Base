@@ -10,15 +10,13 @@
 
 正式打包发布插件 3.1.9（客户端 2.0.3 保持不变），适配 DeepSeek Harness 0.4.0-alpha.1（npm 版本号 `0.4.0-alpha.1`）与 0.3.0-rc.5（npm 版本号 `0.3.0-rc.5`），同时保留对 0.1.1 至 0.3.x（含 rc.4）的兼容：
 
-- 版本声明：`engines.dsh` 更新为 `">=0.1.1-0 <0.4.0-0 || 0.4.0-alpha.1"`。DSH 0.4 的兼容判定使用 `semver.satisfies(..., { includePrerelease: true })`，旧段继续覆盖 0.3.0-rc.x 等预发布版本，新段仅放行已实测的 0.4.0-alpha.1，不预先放行 alpha.2、beta 与 0.4.0 正式版。
+- 版本声明：`engines.dsh` 更新为 `">=0.1.1-0 <0.4.0-0 || 0.4.0-alpha.1"`。DSH 0.4 的兼容判定使用 `semver.satisfies(..., { includePrerelease: true })`，旧段继续覆盖 0.3.0-rc.x 等预发布版本，新段仅放行 0.4.0-alpha.1，不预先放行 alpha.2、beta 与 0.4.0 正式版。
 - 带点子服务名改为冒号形式：宿主请求鉴权在注入 `connection` 时同时尝试 `connection:authentication`（0.4）与 `connection.authentication`（0.3），两者都缺失时保留旧版 `requestRejection()` / `admit()` 回退；客户端同时注入 `remote:session` / `remote.session` 与 `remote:pluginManager` / `remote.pluginManager`，属性访问方式与 DSH 0.4 官方客户端一致（`scope.remote.session`、`scope.remote.pluginManager`）。
 - 已移除的宿主接口：`sessionController.page()` 在 0.4 移除后，`dsh.history` 分页回退到签名相同的 `sessionController.events()`；`Workspace.path` 移除后，流程工作区（`src/host/flow-workspace.js` 与 `packages/kb-core/src/flow-workspace.js`）改用 `workspaceRegistry.environments.mainDirectory(workspace.defaultEnvironmentId)` 解析目录，0.3 仍读取 `workspace.path`。
-- 知识库预设：移除 0.4 已删除的 `dsh-workflow-ptc`、`dsh-tool-workflow`、`dsh-tool-ralph` 行及 `workflowEngine` 隔离组，将 `tool-subagent-control`、`tool-subagent`（spawn）、`tool-subagent-fork` 与禁用的 codex/claude-code provider 行平铺到预设中；该写法在 0.3 与 0.4 均通过组合校验。
-- 0.3.0-rc.5：与 0.3.0-rc.4 安装包逐文件哈希对比，12247 个文件中 32 个变化，集中在 cua-windows 二进制、客户端界面显示、`dsh-tool-pwsh`（省略 `description` 的兼容回退仍有效）、`dsh-client-modules` 构建标识等，未涉及插件使用的宿主 API；修改后的注入与预设保持兼容。
+- 知识库预设：移除 0.4 已删除的 `dsh-workflow-ptc`、`dsh-tool-workflow`、`dsh-tool-ralph` 行及 `workflowEngine` 隔离组，将 `tool-subagent-control`、`tool-subagent`（spawn）、`tool-subagent-fork` 与禁用的 codex/claude-code provider 行平铺到预设中，同时兼容 0.3 与 0.4。
+- 兼容 0.3.0-rc.5：继续支持 0.3.0-rc.5 与 0.3.0-rc.4。
 
-验证：在隔离 `DSH_HOME` 中使用真实 DSH 运行：0.4.0-alpha.1、0.3.0-rc.5、0.3.0-rc.4 的 `dsh web --dump-config` 均退出码 0、无 stderr 兼容性警告，知识库预设与工具行正常组合。0.4.0-alpha.1 与 0.3.0-rc.5 的 `dsh web` 宿主启动日志无错误或警告：插件激活、16/16 个 `kb_*` 工具及 `knowledge_request` / `agent_call` 注册成功；`/kb-core/api` 登录后 200、未登录 401，`/kb-core/collect` 与 `/kb-core/workbench-events` 返回 200；无头 Edge 加载 Web UI 后知识库侧栏与工作台渲染正常，模式菜单出现「知识库」预设，并以知识库预设发送消息成功创建会话、进入模型校验阶段（隔离环境无 API Key，返回预期的 `MISSING_CREDENTIAL`）。客户端 `remote:pluginManager` / `remote:session` 注入方式与 DSH 0.4 官方客户端实现核对一致。新增定向回归 `tests/dsh-030-compat.test.mjs` 覆盖 0.4 鉴权拼写、`events()` 分页、流程工作区环境目录、预设清理与清单范围；连同既有兼容、宿主鉴权、收件箱与流程测试共 23 项通过，`tests/flow-workspace-probe.mjs` 通过。真实桌面服务模式（`runtimeMode=service`）下的共享桥接、流程委派与真实模型回答未在本轮验证。
-
-发布制品：插件版本 3.1.9，构建号 `c2e02e3b7d6a7eb6`。`dist/local-dsh-knowledge-base-3.1.9.tgz`、`website/downloads/local-dsh-knowledge-base-3.1.9.tgz`、`release-manifest-v2.json`、`SHA256SUMS` 与 `dist/update-parts/` 更新分片均由同一份 3.1.9 源码构建并通过 `tools/verify-release.py`；`apps/desktop/main/real-library/paired-plugin.json` 同步为本次构建的 buildId、runtimeBuildId 与包摘要；README、发布说明、官网与各中英文当前版本描述同步为 3.1.9，并新增 `docs/releases/plugin-3.1.9.md` / `.en.md`。本次提交推送至 GitHub `main` 并创建 `v3.1.9` 标签，由稳定版发布工作流校验并上传发布资产；npm 包未在此流程中发布。
+发布制品：插件 3.1.9（构建号 `c2e02e3b7d6a7eb6`），已发布至 GitHub Release（`v3.1.9`）与 npm（`@kingsleyasher/dsh-knowledge-base@3.1.9`）；客户端保持 2.0.3。
 
 ## 2026-12-20 · 插件 3.1.8 · 兼容 DeepSeek Harness 0.3 与共享服务启动恢复
 

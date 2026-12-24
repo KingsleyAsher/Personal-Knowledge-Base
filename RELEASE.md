@@ -1,8 +1,8 @@
 ## 2026-12-24 · 插件 3.1.9 · 兼容 DeepSeek Harness 0.4.0-alpha.1 与 0.3.0-rc.5
 
 - 兼容 DeepSeek Harness 0.4.0-alpha.1：宿主请求鉴权与客户端远程服务注入同时支持冒号形式（`connection:authentication`、`remote:session`、`remote:pluginManager`）与 0.3 的点号形式；`sessionController.page()` 移除后历史分页回退到 `events()`；`Workspace.path` 移除后流程工作区改由 `workspaceRegistry.environments.mainDirectory(defaultEnvironmentId)` 解析目录。
-- 知识库预设移除 DSH 0.4 已删除的 `dsh-workflow-ptc`、`dsh-tool-workflow`、`dsh-tool-ralph` 行及 `workflowEngine` 隔离组，平铺子代理委派工具，0.3 与 0.4 均可组合。
-- 声明 `engines.dsh: ">=0.1.1-0 <0.4.0-0 || 0.4.0-alpha.1"`，继续覆盖 0.1.1 至 0.3.x 预发布版本并仅放行已实测的 0.4.0-alpha.1；0.3.0-rc.5 与 0.3.0-rc.4 保持兼容。
+- 知识库预设移除 DSH 0.4 已删除的 `dsh-workflow-ptc`、`dsh-tool-workflow`、`dsh-tool-ralph` 行及 `workflowEngine` 隔离组，平铺子代理委派工具，同时兼容 0.3 与 0.4。
+- 声明 `engines.dsh: ">=0.1.1-0 <0.4.0-0 || 0.4.0-alpha.1"`，继续覆盖 0.1.1 至 0.3.x 预发布版本并仅放行 0.4.0-alpha.1；0.3.0-rc.5 与 0.3.0-rc.4 保持兼容。
 - 客户端保持 2.0.3，无需重装。
 
 ## 2026-12-20 · 插件 3.1.8 · DeepSeek Harness 0.3 兼容与共享服务启动恢复

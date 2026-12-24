@@ -1,8 +1,8 @@
 ## 2026-12-24 · Plugin 3.1.9 · DeepSeek Harness 0.4.0-alpha.1 and 0.3.0-rc.5 compatibility
 
 - DeepSeek Harness 0.4.0-alpha.1 compatibility: host request admission and client remote-service injection accept both colon forms (`connection:authentication`, `remote:session`, `remote:pluginManager`) and the 0.3 dotted forms; history pagination falls back from the removed `sessionController.page()` to `events()`; flow workspaces resolve their directory through `workspaceRegistry.environments.mainDirectory(defaultEnvironmentId)` after `Workspace.path` was removed.
-- The knowledge preset drops the DSH 0.4-removed `dsh-workflow-ptc`, `dsh-tool-workflow`, and `dsh-tool-ralph` rows and the `workflowEngine` isolation group, flattening the subagent delegation tools so the preset composes on both 0.3 and 0.4.
-- Declares `engines.dsh: ">=0.1.1-0 <0.4.0-0 || 0.4.0-alpha.1"`, keeping coverage for 0.1.1 through 0.3.x prereleases while admitting only the tested 0.4.0-alpha.1; 0.3.0-rc.5 and 0.3.0-rc.4 remain compatible.
+- The knowledge preset drops the DSH 0.4-removed `dsh-workflow-ptc`, `dsh-tool-workflow`, and `dsh-tool-ralph` rows and the `workflowEngine` isolation group, flattening the subagent delegation tools for compatibility with both 0.3 and 0.4.
+- Declares `engines.dsh: ">=0.1.1-0 <0.4.0-0 || 0.4.0-alpha.1"`, keeping coverage for 0.1.1 through 0.3.x prereleases while admitting only 0.4.0-alpha.1; 0.3.0-rc.5 and 0.3.0-rc.4 remain compatible.
 - Desktop client 2.0.3 is unchanged and does not need reinstalling.
 
 ## 2026-12-20 · Plugin 3.1.8 · DeepSeek Harness 0.3 compatibility and shared-service startup recovery
