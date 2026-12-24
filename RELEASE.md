@@ -1,3 +1,10 @@
+## 2026-12-24 · 插件 3.2.0 · 包名统一迁移至 @kingsleyasher/dsh-knowledge-base
+
+- 包名统一：插件 `package.json`、`cordis.patch.yml`、客户端模块 id、更新清单与归档校验、事务更新器、离线安装器、发布工具及预览清单统一迁移到 `@kingsleyasher/dsh-knowledge-base`，与 npm 发布包和 DSH 插件管理器的版本查询名称一致。
+- 自动更新恢复：DSH 插件管理器可按 `@kingsleyasher/dsh-knowledge-base` 查询 npm 版本；插件内更新器校验新包名清单与归档；事务更新器兼容旧 `@local/dsh-knowledge-base` 的 profile 依赖、lockfile 与安装目录，并在安装 3.2.0 时迁移到新包名，资料库、凭据与解析状态保持不变。
+- 旧用户过渡：3.1.8/3.1.9 的更新器按旧包名校验，无法自动跨包名升级；请在 DSH 插件页移除旧插件并手动安装一次 3.2.0（npm 包 `@kingsleyasher/dsh-knowledge-base@3.2.0` 或发布 TGZ），之后恢复自动更新。
+- 桌面配套插件清单同步为 3.2.0；客户端 2.0.3 保持不变，无需重装。
+
 ## 2026-12-24 · 插件 3.1.9 · 兼容 DeepSeek Harness 0.4.0-alpha.1 与 0.3.0-rc.5
 
 - 兼容 DeepSeek Harness 0.4.0-alpha.1：宿主请求鉴权与客户端远程服务注入同时支持冒号形式（`connection:authentication`、`remote:session`、`remote:pluginManager`）与 0.3 的点号形式；`sessionController.page()` 移除后历史分页回退到 `events()`；`Workspace.path` 移除后流程工作区改由 `workspaceRegistry.environments.mainDirectory(defaultEnvironmentId)` 解析目录。

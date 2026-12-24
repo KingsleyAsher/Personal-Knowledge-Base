@@ -2,9 +2,17 @@
 
 [English](PROJECT-RECORD.en.md) · [简体中文](PROJECT-RECORD.md)
 
-<!-- project-record-version: 3.1.9 -->
+<!-- project-record-version: 3.2.0 -->
 
-**Plugin 3.1.9 and desktop client 2.0.3 · 2026-12-24.**
+**Plugin 3.2.0 and desktop client 2.0.3 · 2026-12-24.**
+
+## 2026-12-24 · Plugin 3.2.0 · Unified package name @kingsleyasher/dsh-knowledge-base
+
+- Source and plugin declarations: `package.json`, `cordis.patch.yml`, the client module id, update-manifest and archive checks, the transactional updater, the offline installer, release tools and the preview manifest now use `@kingsleyasher/dsh-knowledge-base`. `package.json` drops `private`, adds the repository URL and moves to version 3.2.0. DSH plugin management queries versions by npm package name, so the matching npm package is recognized for subsequent automatic updates; the in-plugin updater accepts only manifests and archives under the new name.
+- Legacy profile migration: the transactional updater accepts legacy `@local/dsh-knowledge-base` profile dependencies, lockfile entries and install directories. Installing a 3.2.0 archive migrates the dependency key, bundle list and plugin directory to the new name while keeping libraries, credentials and parsing state unchanged. The desktop companion identity now points at 3.2.0; desktop client 2.0.3 needs no reinstall.
+- Manual transition for older users: the 3.1.8/3.1.9 source validates the old package name and cannot cross the rename automatically. Users remove the old plugin in DSH and install 3.2.0 once (npm `@kingsleyasher/dsh-knowledge-base@3.2.0` or the release TGZ), after which automatic updates resume. The client installer is unchanged.
+
+Release artifacts: the 3.2.0 plugin (build ID `eaaf78692508e06c`) TGZ, `release-manifest-v2.json`, `SHA256SUMS`, update parts, website download and npm package `@kingsleyasher/dsh-knowledge-base@3.2.0` build from the same 3.2.0 source and publish to GitHub Release (`v3.2.0`); client 2.0.3 is unchanged.
 
 ## 2026-12-24 · Plugin 3.1.9 · DeepSeek Harness 0.4.0-alpha.1 and 0.3.0-rc.5 compatibility
 

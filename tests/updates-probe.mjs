@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { createUpdateChecker, startAutomaticChecks, compareStableVersions, UPDATE_MANIFEST_URL, UPDATE_INTERVAL_MS } from '../src/host/updates.js'
 
-const manifest = version => ({ package: '@local/dsh-knowledge-base', version, tgz: 'local-dsh-knowledge-base-' + version + '.tgz', sha256: 'a'.repeat(64), buildId: 'b'.repeat(16), bytes: 1000 })
+const manifest = version => ({ package: '@kingsleyasher/dsh-knowledge-base', version, tgz: 'local-dsh-knowledge-base-' + version + '.tgz', sha256: 'a'.repeat(64), buildId: 'b'.repeat(16), bytes: 1000 })
 assert.equal(compareStableVersions('1.0.10', '1.0.9'), 1)
 assert.equal(compareStableVersions('2.0.0', '1.99.99'), 1)
 assert.equal(compareStableVersions('1.0.3', '1.0.3'), 0)

@@ -104,9 +104,9 @@ export function createUpdateChecker({ currentVersion, fetch: fetchFn = globalThi
       try {
         const raw = await sourceBytes(fetchFn, source, preview ? 'preview-manifest.json' : 'release-manifest-v2.json', 1024 * 1024, timeoutMs)
         const m = JSON.parse(raw.toString('utf8'))
-        if (preview && m.package === '@local/dsh-knowledge-base' && m.channel === 'preview' && m.active === false) return { source, ok: true, inactive: true }
+        if (preview && m.package === '@kingsleyasher/dsh-knowledge-base' && m.channel === 'preview' && m.active === false) return { source, ok: true, inactive: true }
         const parsedVersion = parseKnowledgeVersion(m.version, { allowLegacyPreview: preview })
-        if (m.package !== '@local/dsh-knowledge-base' || parsedVersion?.channel !== (preview ? 'preview' : 'stable') ||
+        if (m.package !== '@kingsleyasher/dsh-knowledge-base' || parsedVersion?.channel !== (preview ? 'preview' : 'stable') ||
             m.tgz !== 'local-dsh-knowledge-base-' + m.version + '.tgz' || !/^[a-f0-9]{64}$/.test(m.sha256 || '')) throw Error('更新清单无效')
         if (!/^[a-f0-9]{16}$/.test(m.buildId || '') || !Number.isSafeInteger(m.bytes) || m.bytes < 1 || m.bytes > MAX_UPDATE_BYTES) throw Error('更新清单缺少有效的构建号或大小')
         return { source, manifest: m, ok: true }
@@ -177,7 +177,7 @@ export function verifyUpdateArchive(raw, release) {
     }
     offset += 512 + Math.ceil(size / 512) * 512
   }
-  if (info?.name !== '@local/dsh-knowledge-base' || info.version !== release.latestVersion || !info.dsh?.bundle) throw Error('安装包名称、版本或插件声明不符')
+  if (info?.name !== '@kingsleyasher/dsh-knowledge-base' || info.version !== release.latestVersion || !info.dsh?.bundle) throw Error('安装包名称、版本或插件声明不符')
   return info
 }
 

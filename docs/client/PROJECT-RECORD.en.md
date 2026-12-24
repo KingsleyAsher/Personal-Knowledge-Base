@@ -2,9 +2,13 @@
 
 [English](PROJECT-RECORD.en.md) · [简体中文](PROJECT-RECORD.md)
 
-<!-- project-record-version: 3.1.9 -->
+<!-- project-record-version: 3.2.0 -->
 
-**Source versions: plugin 3.1.9 / client 2.0.3 · Updated 2026-12-24.**
+**Source versions: plugin 3.2.0 / client 2.0.3 · Updated 2026-12-24.**
+
+## 2026-12-24 · Plugin 3.2.0 · Package rename to @kingsleyasher/dsh-knowledge-base
+
+The client 2.0.3 installer and local UI are unchanged; the shared core ships with plugin 3.2.0 under the unified package name `@kingsleyasher/dsh-knowledge-base`. Plugin declarations, update verification, the transactional updater and install tools use the npm name, while the updater also accepts legacy `@local/dsh-knowledge-base` dependencies and directories and migrates them to the new name. Users on 3.1.8/3.1.9 remove the old plugin in DSH and install 3.2.0 once, after which automatic updates resume; the client needs no reinstall. See the [unified project record](../../PROJECT-RECORD.en.md) and [plugin 3.2.0 notes](../releases/plugin-3.2.0.en.md).
 
 ## 2026-12-24 · Plugin 3.1.9 · Shared core compatibility with DeepSeek Harness 0.4.0-alpha.1 and 0.3.0-rc.5
 

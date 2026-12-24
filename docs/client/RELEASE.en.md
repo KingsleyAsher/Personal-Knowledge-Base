@@ -1,8 +1,8 @@
-## Client 2.0.3 / Plugin 3.1.9 (2026-12-24)
+## Client 2.0.3 / Plugin 3.2.0 (2026-12-24)
 
-The client 2.0.3 installer is unchanged. The shared core and service ship with plugin 3.1.9, adding DeepSeek Harness 0.4.0-alpha.1 and 0.3.0-rc.5 compatibility. See [client 2.0.3 notes](../releases/client-2.0.3.en.md) and [plugin 3.1.9 notes](../releases/plugin-3.1.9.en.md).
+The client 2.0.3 installer is unchanged. The shared core and service ship with plugin 3.2.0, unifying the plugin package name to `@kingsleyasher/dsh-knowledge-base` while keeping DeepSeek Harness 0.4.0-alpha.1 and 0.3.0-rc.5 compatibility. See [client 2.0.3 notes](../releases/client-2.0.3.en.md) and [plugin 3.2.0 notes](../releases/plugin-3.2.0.en.md).
 
-Current client release notes: [Client 2.0.3 · File tree and patrol performance](../releases/client-2.0.3.en.md). Current paired plugin notes: [Plugin 3.1.9](../releases/plugin-3.1.9.en.md). The historical log below is retained in its original language.
+Current client release notes: [Client 2.0.3 · File tree and patrol performance](../releases/client-2.0.3.en.md). Current paired plugin notes: [Plugin 3.2.0](../releases/plugin-3.2.0.en.md). The historical log below is retained in its original language.
 
 ## 插件 2.5.3 / 客户端 1.1.1（2026-11-07）
 

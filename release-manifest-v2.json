@@ -1,23 +1,23 @@
 {
-  "package": "@local/dsh-knowledge-base",
-  "version": "3.1.9",
-  "buildId": "c2e02e3b7d6a7eb6",
-  "tgz": "local-dsh-knowledge-base-3.1.9.tgz",
-  "bytes": 15942931,
-  "sha256": "d154cb75e73367f7fe40fe965473ae9560c184f34d492f6c41e984f356d08068",
-  "integrity": "sha512-r8KeH8FyegtSuEvjv1u/39smHsXJkLJ7xOx66yiQluxtS/xz25maXXGPE6OTdrNZTkSJW+P+lZ2FI4kpwqgaVw==",
-  "packageFileCount": 520,
+  "package": "@kingsleyasher/dsh-knowledge-base",
+  "version": "3.2.0",
+  "buildId": "eaaf78692508e06c",
+  "tgz": "local-dsh-knowledge-base-3.2.0.tgz",
+  "bytes": 15944275,
+  "sha256": "f61fe8b0ec4789c630d119381d6fee8450e4af79f00b32f545c91c2980361442",
+  "integrity": "sha512-DG+3q18esfugDDC+GAlUl7DQNXXW2plXwTIP8+x7zEMSzYrBxqgV0DNTM9QMHdP7Wg49tOs5U7mp5RzmV+svNg==",
+  "packageFileCount": 522,
   "buildFileCount": 379,
   "files": [
     {
       "path": "ARCHITECTURE.en.md",
       "bytes": 4199,
-      "sha256": "854aa23ad5795f2f5669874d6d1b5f3504926cca3ae887ab073fa73c545d37fc"
+      "sha256": "11927d40c0cde57e02bedd51f26f6ba6a5492d6701fcc532a10030296f0e8cab"
     },
     {
       "path": "ARCHITECTURE.md",
       "bytes": 4723,
-      "sha256": "d6320c41a0dbf7798bd7e721b6ce19599ae39a5d84766ccf22d0c84915375c48"
+      "sha256": "731c39a1090359a72084d55777741056cafd02baea98701a50bb98601b46b23f"
     },
     {
       "path": "BETA4.md",
@@ -47,12 +47,12 @@
     {
       "path": "DEVELOPMENT.en.md",
       "bytes": 3159,
-      "sha256": "66406b399d5bfd35a2b711dc1b3e554712f5e86c96b7e9f67d52edc7f976e0e9"
+      "sha256": "a2e5287434c28ac24f7379b626539fea342cd6dfa64b9c09c1db98b1ba8362b5"
     },
     {
       "path": "DEVELOPMENT.md",
       "bytes": 3518,
-      "sha256": "7cbaab6896bd65aa900bfe5e6f2b71b0b6502bcc1d0195ef59747518e43fe3d2"
+      "sha256": "a5012eeea1b993e009b27981351416f7b3339571462688b77b4d4a1801d1a70e"
     },
     {
       "path": "EXISTING-FRAMEWORK-OPTIMIZATION.md",
@@ -67,12 +67,12 @@
     {
       "path": "MONOREPO.md",
       "bytes": 2527,
-      "sha256": "9b33511f37b81b24c0ea5ad0dd3787f98984c3083506161bc338d83a8f8e8f79"
+      "sha256": "31c2f53e6a4095e89e1b2944b6ff600818bb8f267958ca31dc826ea3bb9d168e"
     },
     {
       "path": "PARSING-PREVIEW.md",
       "bytes": 10520,
-      "sha256": "f6bb9ab734b029140368f155af7042de95a97e497678a89e66a47d8673f7f6d2"
+      "sha256": "a2ebafba1c3c654b24bd826d94ada57ad8b7c3fb276cb299b910d71d898066de"
     },
     {
       "path": "PERFORMANCE.md",
@@ -86,38 +86,38 @@
     },
     {
       "path": "PROJECT-RECORD.en.md",
-      "bytes": 126154,
-      "sha256": "d696c4e8c3ac0e0c6a5d5320251680081b84c5b5c102a95086c54f549ece3bb6"
+      "bytes": 125503,
+      "sha256": "3fe3391a325a3f1faf80ddad79b887a19e891b476855825a96f449155245dc4f"
     },
     {
       "path": "PROJECT-RECORD.md",
-      "bytes": 111040,
-      "sha256": "12bcc4f9978074ad0896bd99396b5355505f53e3582660ac7d52345254f4e0bf"
+      "bytes": 110443,
+      "sha256": "93946d65a29b20b62e8807505b4e2b0bfe1fbb30d0e8568b999ee3ee28f7c808"
     },
     {
       "path": "README.md",
-      "bytes": 10410,
-      "sha256": "79f8c8c7ec6bc75a9a51dde8f77ab95f662af2dcdd1ba7902a3d84bce303b39d"
+      "bytes": 10871,
+      "sha256": "212e1d24496fd3f787690df1af2be97c8d24aa83a8bb48ccc65dade8d548af6d"
     },
     {
       "path": "README.zh-CN.md",
-      "bytes": 10710,
-      "sha256": "28d5eab3694b890363a309f5a4b8ca70410843dda1ae0eb7f1a84371f7d68a33"
+      "bytes": 11076,
+      "sha256": "3cafed0f627438b80117fecb37cd718ce1e8e739182dc0a97f20870c49983f0b"
     },
     {
       "path": "RELEASE.en.md",
-      "bytes": 74548,
-      "sha256": "da0fd057ff773a298d1d00b4c7dec7fc6c0058866737e26c526cca689cb57f40"
+      "bytes": 75776,
+      "sha256": "362a6d65e598c462c54aa163408b7a0ed57812be26148720f2e9202627177bfd"
     },
     {
       "path": "RELEASE.md",
-      "bytes": 67334,
-      "sha256": "4e401d1ebfa13e08448dbd127180880db3b18adf0ab65c1d25fdaf95883400d4"
+      "bytes": 68411,
+      "sha256": "9376927c36cabaefaf1f193664c0edafc61f8aaf455e269fdfd74d50d180a662"
     },
     {
       "path": "RETRIEVAL.md",
       "bytes": 12160,
-      "sha256": "08264b83e46d0eb310ad82d452db4451bc97070d2e1284f6a3debff3aac9a450"
+      "sha256": "ed6bdb2bef7a232561c254c4df41f2a6bf655bc9056110b124a923780d4b30fe"
     },
     {
       "path": "SECURITY.md",
@@ -132,22 +132,22 @@
     {
       "path": "VERSIONING.en.md",
       "bytes": 6179,
-      "sha256": "b19050592ae913186380de9edff62b475121dcf74668dea1afb7818b48da5d36"
+      "sha256": "79bfb83bd171e604d16bf0f659c1b3912142e9e63a7d777227a54298c72d50f7"
     },
     {
       "path": "VERSIONING.md",
       "bytes": 6249,
-      "sha256": "fa0ed5dd413d4a589048ad5fb48db88549d67281c31a9b291180098ff6667613"
+      "sha256": "ed6e2487855501cd2c7179b4dfef4eeb9d40d3068bd2f1be592db3b47f1b8df6"
     },
     {
       "path": "WORKBENCH.en.md",
       "bytes": 29043,
-      "sha256": "ab4a6d7329c6847589de477a90bedab91c11f0462a80d0a9e5686e5514a91da7"
+      "sha256": "7ee07ed3446182667a1e1849aac549690ba144fed0f2d251866072829c386d9d"
     },
     {
       "path": "WORKBENCH.md",
       "bytes": 24466,
-      "sha256": "f96539785ca1726e5cbb7800e2517f00880db0395a9c332ea6fcb9c72a5053db"
+      "sha256": "9555c307ca2aaa0d251d1dffe9f2c129b8b4703b3e6d1ad42e9b1c6d63861cb2"
     },
     {
       "path": "browser-extension/background.js",
@@ -206,8 +206,8 @@
     },
     {
       "path": "cordis.patch.yml",
-      "bytes": 5148,
-      "sha256": "b2050e223cc8b1e78f751a85dc31ace7c4f1ac258db73e42de3591aca25f305a"
+      "bytes": 5156,
+      "sha256": "11af230dda5af413d3ea3f1b4127e6e47b5e72251721fc8c12953208f518651e"
     },
     {
       "path": "docs/LEGACY-246-BOOTSTRAP.md",
@@ -232,12 +232,12 @@
     {
       "path": "docs/UPDATE-RECOVERY.en.md",
       "bytes": 1756,
-      "sha256": "b729c612b19b755c3f5afbc07bece394ea95685d801f8f6367e60fa281ba82bc"
+      "sha256": "a4a0a1273349359c554619b8ddd3cfad5d3928952bf49be4d09892fb5c27b1f5"
     },
     {
       "path": "docs/UPDATE-RECOVERY.md",
       "bytes": 7324,
-      "sha256": "03489590aa19c90eacbecb53c9146351e6c7494a2fadf99e47dc3e7a37155e76"
+      "sha256": "91e6cd9c086b59db69df1cbf109fa5791017b5f3fa240a7d4efc4345bad2b72c"
     },
     {
       "path": "docs/WINDOWS-SIGNING.md",
@@ -247,12 +247,12 @@
     {
       "path": "docs/client/ARCHITECTURE.en.md",
       "bytes": 1351,
-      "sha256": "11b9cd6ab3ff4dc3bb47a534f5c991be325fcb5535f9d043a492b6e7a6786530"
+      "sha256": "6c9aedf682f160db045c70f5877a25bc5ce36e183db51706ad1ac8342509a179"
     },
     {
       "path": "docs/client/ARCHITECTURE.md",
       "bytes": 1315,
-      "sha256": "5c28c1c8df9fdcca6394eb57ebf63f05a135d2e2f6a0dde946b69852cd494704"
+      "sha256": "50f99891c43b7d441773b7c9d5ac25fa8c38343840e5fe4a186a0239173061af"
     },
     {
       "path": "docs/client/CONTRIBUTING.md",
@@ -267,12 +267,12 @@
     {
       "path": "docs/client/DEVELOPMENT.en.md",
       "bytes": 2087,
-      "sha256": "2372a44617d045b79b6eabb93afe587ee494c34af5fa7efe91336a9294008c0f"
+      "sha256": "a59db763db7e79a92ded7d6401d8d388230df4a7bd6e8f911565557990a09c42"
     },
     {
       "path": "docs/client/DEVELOPMENT.md",
       "bytes": 2088,
-      "sha256": "8ecdad4731ec7dc9102a3d1460fd13f54f026501c2c726fcb7ce252c2223c3e0"
+      "sha256": "6b5ce2503e6110fd92fac1277282aef7674249e07c0f6ff862215dd54690740f"
     },
     {
       "path": "docs/client/EXISTING-FRAMEWORK-OPTIMIZATION.md",
@@ -291,33 +291,33 @@
     },
     {
       "path": "docs/client/PROJECT-RECORD.en.md",
-      "bytes": 29650,
-      "sha256": "e717acf7af8a21ff4a74626794f50f1b1f8abcf34d44a0aba41e46a438441644"
+      "bytes": 30396,
+      "sha256": "f13beaffe94c2ed26b9f3975db57172d223cd6d66557a485069fecba776e7373"
     },
     {
       "path": "docs/client/PROJECT-RECORD.md",
-      "bytes": 28617,
-      "sha256": "afb304fae9c9a08d60661959cceca44253266846e18d7d5bb89ee061f1418412"
+      "bytes": 29253,
+      "sha256": "4c287c2450a84c139c6ff8ecf9038e744dfd74091ce94734f7e12c6321a9f7ca"
     },
     {
       "path": "docs/client/README.md",
       "bytes": 3979,
-      "sha256": "26c22f3da6744875ae726b52f39b9bb0180afd38ce14163f6573a7369fe4785d"
+      "sha256": "d06d556e97b7cf9a401ba841c0b4ef7f71529ed6cc4db882c4feb9bb09313f99"
     },
     {
       "path": "docs/client/README.zh-CN.md",
       "bytes": 3282,
-      "sha256": "d669dfcdf68721f0e24422077eae5051c4d00657d9a9befa60cd7c037a448130"
+      "sha256": "ee4db2afdaec6ee2ac698670ddf57b0f87f4250ab6439e9a96609312db9da6d3"
     },
     {
       "path": "docs/client/RELEASE.en.md",
-      "bytes": 19498,
-      "sha256": "19f64c41117e0dd3595866fc7698921d9f38c24304dc20ef073432a5fa19f0c5"
+      "bytes": 19577,
+      "sha256": "c461b0896583d3f19fdcc950131f533ea7d12af0b2719137312d111e66693b9b"
     },
     {
       "path": "docs/client/RELEASE.md",
-      "bytes": 18997,
-      "sha256": "cd58a44b0380a67079671fac5d2746d49154e34f97090404122d6a9f3c58f5dd"
+      "bytes": 19079,
+      "sha256": "328970ae4281c3f9787908f24dd7cca6c0842e2bd8cf465943c1c35b4949c31a"
     },
     {
       "path": "docs/client/RETRIEVAL.md",
@@ -337,22 +337,22 @@
     {
       "path": "docs/client/VERSIONING.en.md",
       "bytes": 675,
-      "sha256": "ac2b890c6e35938a817ec86800d1cb3958b7e55d522b10444f36aa66ee50b871"
+      "sha256": "50ed4d37ee42db204fde1af2f4276ab40e92f50a5e26f192fda8b8926097ad4d"
     },
     {
       "path": "docs/client/VERSIONING.md",
       "bytes": 666,
-      "sha256": "b01e6ec6ff16ceeec78acc7be945313fda9d1690553ab96f85dce9e926dfb97e"
+      "sha256": "2af4d205f75d66ccc7121b92c9e23e2c3460aba2db62388cad9b7061c98f9f3f"
     },
     {
       "path": "docs/client/WORKBENCH.en.md",
       "bytes": 1898,
-      "sha256": "38f677460b9fef2b4be12608227921a6a12cb91b9822f170a489a42147287286"
+      "sha256": "23b6b957af26cec6a0aec2fefed230ab01c74bd71de20df8fac4435d37a4106e"
     },
     {
       "path": "docs/client/WORKBENCH.md",
       "bytes": 2038,
-      "sha256": "ceb5f5f9b9138463413135d635e82f4af277c82ff09ec74a6c49c8a858652604"
+      "sha256": "5d8628e55055e38976b92d463198d6a61eec20a5a555b7b6128858292474303d"
     },
     {
       "path": "docs/client/skills/personal-knowledge-base/SKILL.md",
@@ -412,12 +412,12 @@
     {
       "path": "docs/releases/client-2.0.3.en.md",
       "bytes": 859,
-      "sha256": "8ec6a9ba57ab35410340a33fce9b88a39b1850d32e0964ae05fea0738cbe52ef"
+      "sha256": "6b975b51e620a42fcf27978a3fb09dfadbac8705bf27b13901c11ea5f9ecfece"
     },
     {
       "path": "docs/releases/client-2.0.3.md",
       "bytes": 700,
-      "sha256": "bfdb83ba3e00eb75fd44c8a2c3b779b3c54995c3aed54a980aa8005f2db3cf4c"
+      "sha256": "8922109e9414337fd7295f30a89d13acbb2e8dc2c73a5503d92cc55bf2c8f6ee"
     },
     {
       "path": "docs/releases/plugin-2.4.1.md",
@@ -581,13 +581,23 @@
     },
     {
       "path": "docs/releases/plugin-3.1.9.en.md",
-      "bytes": 1357,
-      "sha256": "aeb713ce23ae8cd0e00f1b4764ec7eb6f54fbbd924b2ae9811ba0e38598a3999"
+      "bytes": 1294,
+      "sha256": "3913668df56775a7ea5d4ad2d3cdc32061bc6ca28dbdd79b551e0a1ba63ef501"
     },
     {
       "path": "docs/releases/plugin-3.1.9.md",
-      "bytes": 1192,
-      "sha256": "bc1582f3a197cd3c567d0dfb8027d0750e5b50d3a2542449062e49560ed11687"
+      "bytes": 1151,
+      "sha256": "b692f4046bde81f8a6f6094ab6a87a93bb1728b80aca2e355d6f3fba8105f2e2"
+    },
+    {
+      "path": "docs/releases/plugin-3.2.0.en.md",
+      "bytes": 1613,
+      "sha256": "36cbd1258592e0bb91ab1a44e839a52c56013da3341d23607814608dd93e7bac"
+    },
+    {
+      "path": "docs/releases/plugin-3.2.0.md",
+      "bytes": 1415,
+      "sha256": "98691b5e322bba0b37124f1064198371574bba15c49c640b7cf2d39c53f5cd3f"
     },
     {
       "path": "docs/validation/windows-auto-update-2.4.13.md",
@@ -601,8 +611,8 @@
     },
     {
       "path": "package.json",
-      "bytes": 1829,
-      "sha256": "dd2007817e2939d3787899861a8b6fc29f8525f605020c298569b0e57de07352"
+      "bytes": 1938,
+      "sha256": "11574d9a271d9441b99bf379b33e66aa7232c1984dd6a0e191b91c2a41b02c8f"
     },
     {
       "path": "packages/kb-contracts/desktop.js",
@@ -727,7 +737,7 @@
     {
       "path": "packages/kb-core/src/kbcore.js",
       "bytes": 137514,
-      "sha256": "68e838a8674f7947ca593c1b30dd5a58c37a30aaf80b49f546b04c9f34048e5a"
+      "sha256": "9c07e548946164730721bb69bf5829c20193ad5e2dad2445cf53947700258d3c"
     },
     {
       "path": "packages/kb-core/src/library-framework.js",
@@ -1076,8 +1086,8 @@
     },
     {
       "path": "packages/kb-service/safe-update.js",
-      "bytes": 6743,
-      "sha256": "ff39c14562e93e8fd3a31ad63a5b2012bad1a0f7dca1cc9b1c4431b60509dcc3"
+      "bytes": 6848,
+      "sha256": "2e40be5cf4ca4bac595d0c69d0b1469381a244687b137ed43a066258bcff47fb"
     },
     {
       "path": "packages/kb-service/service.js",
@@ -1341,8 +1351,8 @@
     },
     {
       "path": "src/client/index.js",
-      "bytes": 506384,
-      "sha256": "a235a6c375bbc16363bf804dffa6d48a7014d9a810cce4b9595ff0f007b38d35"
+      "bytes": 506622,
+      "sha256": "50f652c1f5e4f059104315da63c245760f0f28d2d962d5ff90a702bd7d6d8b25"
     },
     {
       "path": "src/client/knowledge-ui.css",
@@ -2426,8 +2436,8 @@
     },
     {
       "path": "src/host/index.js",
-      "bytes": 170231,
-      "sha256": "643f80aa99f88450e5f035d8a2d162af5593d2f7491c78d8ff507c97601f1871"
+      "bytes": 170239,
+      "sha256": "b845ea115097a261f957367356713856d94aa2c83251d38659d2f659ab360d3b"
     },
     {
       "path": "src/host/kbcore.js",
@@ -2536,8 +2546,8 @@
     },
     {
       "path": "src/host/updates.js",
-      "bytes": 19368,
-      "sha256": "caa8cfe224aed63bd6ceb8fda586bcfe7ff144d29d3a9de05e03935c2e27dfa4"
+      "bytes": 19392,
+      "sha256": "5e52906fba91473c1bc967b73516de5e28ac1e950e10849ed34a95a8a8052396"
     },
     {
       "path": "src/host/versioning.js",
@@ -2606,8 +2616,8 @@
     },
     {
       "path": "tools/kb-transactional-update.py",
-      "bytes": 17716,
-      "sha256": "3ab7a4c9120a8bacdefc71f7fbe6de35e86494131ddd7e750ac0a24bb73adebc"
+      "bytes": 20821,
+      "sha256": "c9c559117374b19c8f2ded835969534c194b7a8876e1bab61b0f09f05ce24368"
     }
   ],
   "validation": {
@@ -2616,6 +2626,6 @@
     "realModelAnswerVerified": false,
     "realCloudApiTested": false
   },
-  "installationTgz": "local-dsh-knowledge-base-3.1.9-build-c2e02e3b7d6a7eb6-d154cb75e733.tgz",
-  "installationSpec": "D:/ChatGPT/知识库结构优化/知识库产品-3.1.9/local-dsh-knowledge-base-3.1.9-build-c2e02e3b7d6a7eb6-d154cb75e733.tgz"
+  "installationTgz": "local-dsh-knowledge-base-3.2.0-build-eaaf78692508e06c-f61fe8b0ec47.tgz",
+  "installationSpec": "D:/ChatGPT/知识库结构优化/知识库产品-3.2.0/local-dsh-knowledge-base-3.2.0-build-eaaf78692508e06c-f61fe8b0ec47.tgz"
 }

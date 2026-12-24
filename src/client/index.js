@@ -9,7 +9,7 @@
 //               + ctx.slots.register({ name:'sidebar.panellist', id:同一个面板 id, order, label }, Icon)
 //   行上的 id 必须指向已登记的主区面板；主区键位缺失时宿主会抛错、当前选择不变。
 window.__ModuleLoader__.load({
-  id: '@local/dsh-knowledge-base',
+  id: '@kingsleyasher/dsh-knowledge-base',
   factory: (require) => {
     const module = { exports: {} }
     const exports = module.exports
@@ -4651,11 +4651,12 @@ body:not([data-ds-dark-theme]) .kbm option{background:#fff;color:#0f1115}
     }
     // END GENERATED TODO LIFECYCLE UI
 
-    const RELEASE_VERSION = '3.1.9'
+    const RELEASE_VERSION = '3.2.0'
     const RELEASE_NOTICE_STATE_KEY = 'dsh-kb-release-state'
     // Keep shipped releases for summaries of versions skipped during this upgrade.
     // Patch-only installs stay quiet; unread older notes do not widen the range.
     const RELEASE_NOTICES = [
+      {version:'3.2.0',items:['插件包名统一迁移为 @kingsleyasher/dsh-knowledge-base，与 npm 发布包和 DSH 插件更新源保持一致；3.1.8/3.1.9 用户需手动安装一次 3.2.0，之后恢复自动更新。']},
       {version:'3.1.9',items:['兼容 DeepSeek Harness 0.4.0-alpha.1 与 0.3.0-rc.5：适配冒号子服务名、会话历史分页、流程工作区目录与知识库预设。']},
       {version:'3.1.8',items:['兼容 DeepSeek Harness 0.3：规则提示、宿主鉴权、公开收集与剪藏路由、模型目录与文件操作及知识库预设恢复正常。','修复共享服务启动时的 ready.json 重命名竞争；服务异常退出后自动重新拉起，剪藏端口不可用时回退临时端口。']},
       {version:'3.1.7',items:['修复 DSH 中 kb_search 命中正文时的 JSON 校验错误。','知识库设置和事件接口先验证 DSH 宿主身份。']},

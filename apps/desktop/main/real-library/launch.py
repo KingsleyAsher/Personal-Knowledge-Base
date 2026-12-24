@@ -12,7 +12,7 @@ def main():
         resources=HERE.parent;exe=resources.parent/'KnowledgeWorkbench-Candidate.exe';python=resources/'python/python.exe';control=resources/'app.asar/main/real-library/migrate.mjs';expected=read(HERE/'paired-plugin.json')
     else:
         desktop=HERE.parents[1];repo=desktop.parents[1];pkg=read(desktop/'out/latest-package.json');exe=Path(pkg['executable']);resources=exe.parent/'resources';python=resources/'python/python.exe';control=HERE/'migrate.mjs';expected=read(HERE/'paired-plugin.json')
-    source=Path.home()/'.dsh';data=source/'knowledge-desktop-client';shared=source/'shared-knowledge-services';plugin=source/'profiles/desktop/node_modules/@local/dsh-knowledge-base'
+    source=Path.home()/'.dsh';data=source/'knowledge-desktop-client';shared=source/'shared-knowledge-services';plugin=source/'profiles/desktop/node_modules/@kingsleyasher/dsh-knowledge-base'
     data.parent.mkdir(parents=True,exist_ok=True)
     native=resources/'kb-runtime/packages/kb-service/native.py'
     r=subprocess.run([str(python),'-I','-X','utf8',str(native),'private-dir'],input=json.dumps({'path':str(data)}).encode('utf-8'),capture_output=True,creationflags=subprocess.CREATE_NO_WINDOW)

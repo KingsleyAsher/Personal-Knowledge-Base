@@ -95,7 +95,9 @@ export function createSafeUpdate({ profileDir, packageRoot, quiesce, resume, wit
       let writerBusy
       try{await stat(path.join(profileDir,'package.json.lock'));writerBusy=true}catch(error){if(error.code!=='ENOENT')throw error;writerBusy=false}
       let installedBuild
-      try{const build=await readCandidateBuild(path.join(profileDir,'node_modules/@local/dsh-knowledge-base'));installedBuild={version:build.version,buildId:build.buildId}}catch{/* incomplete package is never proof that retry is safe */}
+      for (const name of ['@kingsleyasher/dsh-knowledge-base','@local/dsh-knowledge-base']) {
+        try{const build=await readCandidateBuild(path.join(profileDir,'node_modules',...name.split('/')));installedBuild={version:build.version,buildId:build.buildId};break}catch{/* incomplete package is never proof that retry is safe */}
+      }
       return { phase: plan.phase, version: plan.version, buildId: plan.buildId, transactionId: plan.work, restartRequired: plan.phase === 'committed',
         confirmationProtocol:1,operationActive:Boolean(operation),writerBusy,installedBuild,
         canRetryLegacy:Boolean(installedBuild&&!operation&&!writerBusy&&['none','committed','aborted','rolled-back'].includes(plan.phase)) }

@@ -2,9 +2,17 @@
 
 [English](PROJECT-RECORD.en.md) · [简体中文](PROJECT-RECORD.md)
 
-<!-- project-record-version: 3.1.9 -->
+<!-- project-record-version: 3.2.0 -->
 
-**插件 3.1.9，客户端 2.0.3 · 2026-12-24。**
+**插件 3.2.0，客户端 2.0.3 · 2026-12-24。**
+
+## 2026-12-24 · 插件 3.2.0 · 包名统一迁移至 @kingsleyasher/dsh-knowledge-base
+
+- 源码与插件声明：`package.json`、`cordis.patch.yml`、客户端模块 id、更新清单校验、归档校验、事务更新器、离线安装器、发布脚本与预览清单统一改用包名 `@kingsleyasher/dsh-knowledge-base`；`package.json` 移除 `private` 并补充仓库地址，版本升至 3.2.0。DSH 插件管理器按 npm 包名查询版本，npm 发布的同名包可被识别并参与后续自动更新，插件内更新器也只接受新包名清单与归档。
+- 旧版 profile 迁移：事务更新器兼容旧 `@local/dsh-knowledge-base` 的 profile 依赖、lockfile 与安装目录；安装 3.2.0 归档时同步迁移依赖名、bundle 列表与安装路径到新包名，资料库、凭据与解析状态保持不变。桌面客户端配套插件清单同步为 3.2.0，客户端 2.0.3 无需重装。
+- 旧用户手动过渡：3.1.8/3.1.9 的源码按旧包名校验更新清单，无法自动跨包名升级；用户需在 DSH 插件页移除旧插件并手动安装一次 3.2.0（npm 包 `@kingsleyasher/dsh-knowledge-base@3.2.0` 或发布 TGZ），之后恢复自动更新。客户端安装器保持不变。
+
+发布制品：插件 3.2.0（构建号 `eaaf78692508e06c`）的 TGZ、`release-manifest-v2.json`、`SHA256SUMS`、更新分片、官网下载与 npm 包 `@kingsleyasher/dsh-knowledge-base@3.2.0` 均从同一份 3.2.0 源码构建，发布至 GitHub Release（`v3.2.0`）；客户端保持 2.0.3。
 
 ## 2026-12-24 · 插件 3.1.9 · 兼容 DeepSeek Harness 0.4.0-alpha.1 与 0.3.0-rc.5
 

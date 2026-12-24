@@ -16,7 +16,7 @@ async function sandbox(t) {
   t.after(() => rm(dir, { recursive: true, force: true }))
   return dir
 }
-function tarFixture({ name = 'package/package.json', type = '0', packageName = '@local/dsh-knowledge-base', version = manifest.version } = {}) {
+function tarFixture({ name = 'package/package.json', type = '0', packageName = '@kingsleyasher/dsh-knowledge-base', version = manifest.version } = {}) {
   const body = Buffer.from(JSON.stringify({ name: packageName, version, dsh: { bundle: { patch: './cordis.patch.yml' } } }))
   const h = Buffer.alloc(512)
   h.write(name); h.write(body.length.toString(8).padStart(11, '0'), 124); h.fill(32, 148, 156); h.write(type, 156)
@@ -66,7 +66,7 @@ test('corrupt, truncated, oversized, HTTP and timed-out responses never leave an
 
 test('archive preflight checks package identity, version, traversal, links and tar checksum', () => {
   assert.equal(verifyUpdateArchive(archive, release()).version, manifest.version)
-  const good = tarFixture(); assert.equal(verifyUpdateArchive(good, release(good)).name, '@local/dsh-knowledge-base')
+  const good = tarFixture(); assert.equal(verifyUpdateArchive(good, release(good)).name, '@kingsleyasher/dsh-knowledge-base')
   for (const fixture of [{ packageName: 'evil' }, { version: '1.1.4' }, { name: 'package/../package.json' }, { type: '2' }]) {
     const raw = tarFixture(fixture.version ? fixture : { ...fixture, version: '0.0.0' }); assert.throws(() => verifyUpdateArchive(raw, release(raw)))
   }
@@ -79,7 +79,7 @@ test('checking alone never downloads a package', async () => {
   const data = release(); let calls = 0
   const checker = createUpdateChecker({ sourceIds: ['github'], previewManifestUrl: null, currentVersion: '2.0.1', fetch: async (url) => {
     calls++; assert.ok(url.endsWith('/release-manifest-v2.json'))
-    return Response.json({ ...data, package: '@local/dsh-knowledge-base', version: data.latestVersion })
+    return Response.json({ ...data, package: '@kingsleyasher/dsh-knowledge-base', version: data.latestVersion })
   } })
   const result = await checker.check()
   assert.equal(result.updateAvailable, true); assert.equal(result.sha256, data.sha256); assert.equal(calls, 1)

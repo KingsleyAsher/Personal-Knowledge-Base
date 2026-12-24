@@ -9,7 +9,7 @@ class TransactionTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix='kb-upgrade-synthetic-'); self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name); self.profile = self.root / 'profile'; self.profile.mkdir()
-        self.plugin = self.profile / 'node_modules/@local/dsh-knowledge-base'; self.plugin.mkdir(parents=True)
+        self.plugin = self.profile / 'node_modules/@kingsleyasher/dsh-knowledge-base'; self.plugin.mkdir(parents=True)
         package = {'name': transaction.PACKAGE, 'version': '2.4.3', 'dsh': {'bundle': {'patch': ['./cordis.patch.yml']}}}
         (self.plugin / 'package.json').write_text(json.dumps(package), encoding='utf-8')
         (self.plugin / 'original.txt').write_bytes(b'OLD_PACKAGE_MUST_SURVIVE')
@@ -133,7 +133,7 @@ settings:
 importers:
   .:
     dependencies:
-      '@local/dsh-knowledge-base':
+      '@kingsleyasher/dsh-knowledge-base':
         specifier: file:old.tgz
         version: file:old.tgz
       '{name}':
@@ -141,13 +141,13 @@ importers:
         version: {version}
 
 packages:
-  '@local/dsh-knowledge-base@file:old.tgz':
+  '@kingsleyasher/dsh-knowledge-base@file:old.tgz':
     resolution: {{tarball: file:old.tgz}}
   '{name}@{version}':
     resolution: {{integrity: sha512-synthetic}}
 
 snapshots:
-  '@local/dsh-knowledge-base@file:old.tgz': {{}}
+  '@kingsleyasher/dsh-knowledge-base@file:old.tgz': {{}}
   '{name}@{version}': {{}}
 """
         (self.profile / 'pnpm-lock.yaml').write_text(lock, encoding='utf-8')

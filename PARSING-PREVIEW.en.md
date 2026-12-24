@@ -1,4 +1,4 @@
-> Current stable release: plugin **3.1.9** (client **2.0.3**). See the [README](README.md) and [release notes](RELEASE.en.md) for downloads and latest capabilities. The following preserves the parsing features and historical notes established in the 2.1.0 stage.
+> Current stable release: plugin **3.2.0** (client **2.0.3**). See the [README](README.md) and [release notes](RELEASE.en.md) for downloads and latest capabilities. The following preserves the parsing features and historical notes established in the 2.1.0 stage.
 
 # Parsing and Index Maintenance
 
@@ -6,7 +6,7 @@
 
 Version 2.3.0 release: verified knowledge agents can submit OCR and ASR on standard desktop hosts without H1. Explicit isolation requirements remain enforced, and an installed but unavailable H1 backend never falls back. Knowledge flows in a separate workspace can resolve originals in the bound library. Submission records now expose persisted details and original failure reasons. Six focused authorization checks passed, including synthetic OCR and ASR HTTP execution; real model inference and production installation were not verified.
 
-This document covers parsing, indexes, and data protection for the Personal Knowledge Base plugin. The content below began with stable 2.1.0 and preview `2.1-beta4`; the current stable version is 3.1.9. OCR/ASR from all managed Agents, imports, and workflows uses the unified parsing service by default. Caller, authorization, request, and execution result share one task record, and results return to the originating session. Parsing and writing to the knowledge base require separate authorization. The repository's `release-manifest-v2.json` is authoritative for package, build ID, and per-file digests. After installation through the DSH plugin manager, check the actual version and build ID. Fully restart only if the host requests it.
+This document covers parsing, indexes, and data protection for the Personal Knowledge Base plugin. The content below began with stable 2.1.0 and preview `2.1-beta4`; the current stable version is 3.2.0. OCR/ASR from all managed Agents, imports, and workflows uses the unified parsing service by default. Caller, authorization, request, and execution result share one task record, and results return to the originating session. Parsing and writing to the knowledge base require separate authorization. The repository's `release-manifest-v2.json` is authoritative for package, build ID, and per-file digests. After installation through the DSH plugin manager, check the actual version and build ID. Fully restart only if the host requests it.
 
 ## Desktop operation
 

@@ -152,7 +152,7 @@ const kv = (prefix, v, fields) =>
 /**
  * stateDir 解析：**按 profile 隔离**，且不再写死开发者测试路径（审查意见 §四 第 5 条）。
  * 判定顺序：
- *   ① 装在 profile 里（<profile>/node_modules/@local/dsh-knowledge-base）→ 直接用该 profile 目录；
+ *   ① 装在 profile 里（<profile>/node_modules/@kingsleyasher/dsh-knowledge-base）→ 直接用该 profile 目录；
  *   ② 否则按 DSH_HOME + profile 名（环境变量或 --profile 参数）拼；
  *   ③ 配置里的绝对路径照用（老安装的显式配置，避免"升级把既有绑定弄丢"）；相对路径按 profile 目录解析。
  */

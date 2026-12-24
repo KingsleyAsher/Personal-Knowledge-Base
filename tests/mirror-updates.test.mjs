@@ -6,7 +6,7 @@ import path from 'node:path'
 import { createHash } from 'node:crypto'
 import { createUpdateChecker, createUpdateDownloader } from '../src/host/updates.js'
 
-const stable = { package: '@local/dsh-knowledge-base', version: '1.1.4', tgz: 'local-dsh-knowledge-base-1.1.4.tgz', sha256: 'a'.repeat(64), bytes: 100, buildId: 'b'.repeat(16) }
+const stable = { package: '@kingsleyasher/dsh-knowledge-base', version: '1.1.4', tgz: 'local-dsh-knowledge-base-1.1.4.tgz', sha256: 'a'.repeat(64), bytes: 100, buildId: 'b'.repeat(16) }
 const preview = { ...stable, version: '2.0-beta2', tgz: 'local-dsh-knowledge-base-2.0-beta2.tgz' }
 async function publishedFixture() {
   const manifest=JSON.parse(await readFile(new URL('../release-manifest-v2.json',import.meta.url),'utf8'))

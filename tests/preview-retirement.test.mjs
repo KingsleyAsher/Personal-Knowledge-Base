@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createUpdateChecker } from '../src/host/updates.js'
 
-const stable = { package: '@local/dsh-knowledge-base', version: '2.1.1', tgz: 'local-dsh-knowledge-base-2.1.1.tgz', sha256: 'a'.repeat(64), buildId: 'b'.repeat(16), bytes: 100 }
+const stable = { package: '@kingsleyasher/dsh-knowledge-base', version: '2.1.1', tgz: 'local-dsh-knowledge-base-2.1.1.tgz', sha256: 'a'.repeat(64), buildId: 'b'.repeat(16), bytes: 100 }
 const inactive = { package: stable.package, channel: 'preview', active: false }
 const old = { ...stable, version: '2.1-beta4', tgz: 'local-dsh-knowledge-base-2.1-beta4.tgz' }
 test('retired or stale preview mirrors never expose an obsolete download', async () => {

@@ -11,7 +11,7 @@ import { createSafeUpdate } from '../packages/kb-service/safe-update.js'
 
 test('Windows live service: legacy refusal, drain, staged pnpm upgrade, restart and preserved synthetic state', {skip:process.platform!=='win32',timeout:120000}, async () => {
   const repo=path.resolve(import.meta.dirname,'..'), parent=path.join(repo,'.test-runs');await mkdir(parent,{recursive:true})
-  const root=await mkdtemp(path.join(parent,'windows-upgrade-')),profile=path.join(root,'profile'),plugin=path.join(profile,'node_modules/@local/dsh-knowledge-base'),library=path.join(root,'library')
+  const root=await mkdtemp(path.join(parent,'windows-upgrade-')),profile=path.join(root,'profile'),plugin=path.join(profile,'node_modules/@local/dsh-knowledge-base'),newPlugin=path.join(profile,'node_modules/@kingsleyasher/dsh-knowledge-base'),library=path.join(root,'library')
   await mkdir(plugin,{recursive:true});await mkdir(library)
   const oldArchive=path.join(repo,'dist/local-dsh-knowledge-base-2.4.3.tgz')
   execFileSync('python',['-X','utf8','-c',"import tarfile,sys,pathlib; t=tarfile.open(sys.argv[1]); d=pathlib.Path(sys.argv[2]); [(d.joinpath(*pathlib.PurePosixPath(m.name).parts[1:]).parent.mkdir(parents=True,exist_ok=True),d.joinpath(*pathlib.PurePosixPath(m.name).parts[1:]).write_bytes(t.extractfile(m).read())) for m in t if m.isfile()]",oldArchive,plugin],{windowsHide:true})
@@ -86,9 +86,9 @@ test('Windows live service: legacy refusal, drain, staged pnpm upgrade, restart 
     const result=await updater.install({transactionId:plan.transactionId,expectedVersion:m.version})
     assert.equal(result.application,'restart-required')
     const closed=JSON.parse(await readFile(path.join(dir,'last-close.json'),'utf8'));assert.equal(closed.clean,true);evidence.oldHelperExited=true
-    const newModule=await import(pathToFileURL(path.join(plugin,'packages/kb-service/runtime.js')).href+'?upgraded')
-    runtime=await newModule.connectRuntime(options)
-    const installed=JSON.parse(await readFile(path.join(plugin,'package.json'),'utf8'));assert.equal(installed.version,m.version);evidence.newVersion=installed.version
+    const newModule=await import(pathToFileURL(path.join(newPlugin,'packages/kb-service/runtime.js')).href+'?upgraded')
+    runtime=await newModule.connectRuntime({...options,python:path.join(newPlugin,'runtime/python/python.exe')})
+    const installed=JSON.parse(await readFile(path.join(newPlugin,'package.json'),'utf8'));assert.equal(installed.version,m.version);evidence.newVersion=installed.version
     assert.equal((await runtime.client.call('service.health')).active,true)
     assert.equal(await readFile(path.join(source,'original.txt'),'utf8'),'SYNTHETIC_ORIGINAL_UNCHANGED');evidence.originalUnchanged=true
     await writeFile(path.join(root,'result.json'),JSON.stringify(evidence,null,2));console.log('EVIDENCE '+path.join(root,'result.json'))

@@ -15,10 +15,10 @@ test('shared POST status includes the same Host build used by update confirmatio
 })
 
 test('status without a journal reports the installed build and quiet writer; busy or damaged state never permits legacy retry',async()=>{
-  const profile=await mkdtemp(path.join(os.tmpdir(),'kb-update-status-')),plugin=path.join(profile,'node_modules/@local/dsh-knowledge-base')
+  const profile=await mkdtemp(path.join(os.tmpdir(),'kb-update-status-')),plugin=path.join(profile,'node_modules/@kingsleyasher/dsh-knowledge-base')
   await mkdir(path.join(plugin,'src/host'),{recursive:true})
   await writeFile(path.join(plugin,'src/host/index.js'),"const list = ['package.json']")
-  await writeFile(path.join(plugin,'package.json'),JSON.stringify({name:'@local/dsh-knowledge-base',version:'2.4.6'}))
+  await writeFile(path.join(plugin,'package.json'),JSON.stringify({name:'@kingsleyasher/dsh-knowledge-base',version:'2.4.6'}))
   const updater=createSafeUpdate({profileDir:profile,packageRoot:plugin})
   const idle=await updater.status()
   assert.equal(idle.phase,'none');assert.equal(idle.confirmationProtocol,1);assert.equal(idle.installedBuild.version,'2.4.6')

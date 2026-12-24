@@ -8,7 +8,7 @@ assert 'PROJECT-RECORD.md' in json.loads((r/'package.json').read_text(encoding='
 candidate = '--candidate' in sys.argv
 release=(r.parent/f'知识库产品-{version}' if (r.parent/f'知识库产品-{version}').exists() else r.parent/f'知识库产品-OCR-ASR预览-{version}') if '-' in version or candidate else r
 m=json.loads((release/'manifest.json' if '-' in version or candidate else r/'release-manifest-v2.json').read_text(encoding='utf-8'))
-assert m['package'] == '@local/dsh-knowledge-base' and m['version'] == version
+assert m['package'] == '@kingsleyasher/dsh-knowledge-base' and json.loads((r/'package.json').read_text(encoding='utf-8'))['name'] == m['package'] and m['version'] == version
 assert m['tgz'] == 'local-dsh-knowledge-base-'+version+'.tgz'
 assert re.fullmatch(r'[a-f0-9]{64}', m['sha256']) and re.fullmatch(r'[a-f0-9]{16}', m['buildId'])
 assert isinstance(m['bytes'], int) and 0 < m['bytes'] <= 16*1024*1024

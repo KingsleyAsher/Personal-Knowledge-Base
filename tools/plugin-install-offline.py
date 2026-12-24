@@ -6,8 +6,8 @@ import argparse,hashlib,json,os,re,shutil,subprocess,sys,tarfile
 HERE=Path(__file__).resolve().parent
 PROFILE=Path.home()/'.dsh/profiles/desktop'
 SHARED=Path.home()/'.dsh/shared-knowledge-services'
-PLUGIN=PROFILE/'node_modules/@local/dsh-knowledge-base'
-PACKAGE='@local/dsh-knowledge-base'
+PLUGIN=PROFILE/'node_modules/@kingsleyasher/dsh-knowledge-base'
+PACKAGE='@kingsleyasher/dsh-knowledge-base'
 
 def digest(path):return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
@@ -39,7 +39,7 @@ def blockers():
     for row in rows:
         exe=str(row.get('ExecutablePath') or '').lower().replace('/','\\')
         name=str(row.get('Name') or '').lower()
-        if name=='deepseek harness.exe' or ('\\node_modules\\@local\\dsh-knowledge-base\\' in exe) or name in ['knowledge workbench.exe','knowledge-workbench.exe','knowledgeworkbench-candidate.exe','知识工作台.exe']:
+        if name=='deepseek harness.exe' or ('\\node_modules\\@kingsleyasher\\dsh-knowledge-base\\' in exe) or ('\\node_modules\\@local\\dsh-knowledge-base\\' in exe) or name in ['knowledge workbench.exe','knowledge-workbench.exe','knowledgeworkbench-candidate.exe','知识工作台.exe']:
             found.append({'pid':row['ProcessId'],'name':row.get('Name'),'executable':row.get('ExecutablePath')})
     return found
 
@@ -61,7 +61,10 @@ def backup_profile(profile,shared,dest):
         if(profile/name).exists():shutil.copy2(profile/name,dest/name)
     for source,name in [(profile/'kb-state','legacy-state'),(shared,'shared-state')]:
         if source.exists():shutil.copytree(source,dest/name,ignore=shutil.ignore_patterns('*.lock','launch.lock','__pycache__'))
-    plugin=profile/'node_modules/@local/dsh-knowledge-base'
+    plugin=profile/'node_modules/@kingsleyasher/dsh-knowledge-base'
+    if not plugin.exists():
+        legacy=profile/'node_modules/@local/dsh-knowledge-base'
+        if legacy.exists():plugin=legacy
     if plugin.exists():shutil.copytree(plugin,dest/'previous-plugin')
 
 def installed_build(plugin):
@@ -105,7 +108,7 @@ def main():
     if args.repair_243:
         repair_api=runpy.run_path(str(HERE/'repair-legacy-243.py'),run_name='legacy_recovery')
         print(json.dumps(repair_api['repair'](PROFILE,HERE)))
-    if not (PLUGIN/'package.json').is_file():
+    if not (PLUGIN/'package.json').is_file() and not (PROFILE/'node_modules/@local/dsh-knowledge-base/package.json').is_file():
         raise RuntimeError('Existing plugin is already incomplete. Restore a trusted previous package/backup first; automatic installation did not change it.')
     worker['recover'](PROFILE)
     staged=worker['prepare'](PROFILE,archive,manifest)

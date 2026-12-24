@@ -2,9 +2,13 @@
 
 [English](PROJECT-RECORD.en.md) · [简体中文](PROJECT-RECORD.md)
 
-<!-- project-record-version: 3.1.9 -->
+<!-- project-record-version: 3.2.0 -->
 
-**对应源码：插件 3.1.9 / 客户端 2.0.3 · 更新日期 2026-12-24。**
+**对应源码：插件 3.2.0 / 客户端 2.0.3 · 更新日期 2026-12-24。**
+
+## 2026-12-24 · 插件 3.2.0 · 包名迁移至 @kingsleyasher/dsh-knowledge-base
+
+客户端 2.0.3 安装器与本地界面保持不变，共享内核随插件 3.2.0 统一迁移到 `@kingsleyasher/dsh-knowledge-base`：插件声明、更新校验、事务更新器与安装工具改用 npm 包名，事务更新器兼容旧 `@local/dsh-knowledge-base` 依赖与目录并迁移到新包名。3.1.8/3.1.9 用户需在 DSH 插件页移除旧插件并手动安装一次 3.2.0，之后恢复自动更新；客户端无需重装。详见[统一演进记录](../../PROJECT-RECORD.md)与[插件 3.2.0 说明](../releases/plugin-3.2.0.md)。
 
 ## 2026-12-24 · 插件 3.1.9 · 共享内核兼容 DeepSeek Harness 0.4.0-alpha.1 与 0.3.0-rc.5
 

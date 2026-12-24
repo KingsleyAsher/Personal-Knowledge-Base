@@ -27,7 +27,7 @@ def release_files(repo, tag):
         raise RuntimeError('A stable vMAJOR.MINOR.PATCH tag is required')
     show = lambda name: git_bytes(repo, 'show', tag + ':' + name)
     manifest = json.loads(show('release-manifest-v2.json'))
-    if tag != 'v' + manifest['version'] or manifest['package'] != '@local/dsh-knowledge-base':
+    if tag != 'v' + manifest['version'] or manifest['package'] != '@kingsleyasher/dsh-knowledge-base':
         raise RuntimeError('Tag and package identity differ')
     if manifest['tgz'] != 'local-dsh-knowledge-base-' + manifest['version'] + '.tgz':
         raise RuntimeError('Unexpected archive name')

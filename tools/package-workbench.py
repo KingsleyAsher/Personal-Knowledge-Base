@@ -6,14 +6,21 @@ parser.add_argument('--browser-report', type=Path, help='Browser evidence for th
 options = parser.parse_args()
 
 repo = Path(__file__).resolve().parents[1]
-version = json.loads((repo / 'package.json').read_text(encoding='utf-8'))['version']
+package_meta = json.loads((repo / 'package.json').read_text(encoding='utf-8'))
+version = package_meta['version']
+package_name = package_meta['name']
 assert re.fullmatch(r'(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)|(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)-beta[1-9]\d*', version), 'Invalid release version'
 delivery = repo.parent / ('知识库产品-' + version)
 delivery.mkdir(exist_ok=True)
 subprocess.run(['python', '-X', 'utf8', 'tools/sync-workbench-client.py'], cwd=repo, check=True)
 subprocess.run(['python', '-X', 'utf8', 'tools/sync-workbench-build.py'], cwd=repo, check=True)
-subprocess.run(['npm.cmd' if os.name == 'nt' else 'npm', 'pack', '--ignore-scripts', '--pack-destination', str(delivery)], cwd=repo, capture_output=True, check=True)
+packed = subprocess.run(['npm.cmd' if os.name == 'nt' else 'npm', 'pack', '--ignore-scripts', '--pack-destination', str(delivery)], cwd=repo, capture_output=True, check=True)
 archive = delivery / ('local-dsh-knowledge-base-' + version + '.tgz')
+packed_name = packed.stdout.decode('utf-8', errors='replace').strip().splitlines()[-1].strip()
+packed_archive = delivery / packed_name
+if packed_archive != archive:
+    if archive.exists(): archive.unlink()
+    packed_archive.rename(archive)
 with tarfile.open(archive) as packed:
     files = {item.name.removeprefix('package/'): packed.extractfile(item).read() for item in packed.getmembers() if item.isfile()}
 for rel, data in files.items():
@@ -23,7 +30,7 @@ hashes = hashlib.sha256()
 for rel in build:
     hashes.update((rel + '\0' + hashlib.sha256(files[rel]).hexdigest() + '\n').encode())
 raw = archive.read_bytes()
-manifest = {'package': '@local/dsh-knowledge-base', 'version': version, 'buildId': hashes.hexdigest()[:16],
+manifest = {'package': package_name, 'version': version, 'buildId': hashes.hexdigest()[:16],
             'tgz': archive.name, 'bytes': len(raw), 'sha256': hashlib.sha256(raw).hexdigest(),
             'integrity': 'sha512-' + base64.b64encode(hashlib.sha512(raw).digest()).decode(),
             'packageFileCount': len(files), 'buildFileCount': len(build),

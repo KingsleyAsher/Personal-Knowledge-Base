@@ -10,8 +10,8 @@ import {createParsingService,normalizeProvider} from '../packages/kb-core/src/pa
 import {createCore as oldCore} from './fixtures/kbcore-2.4.1.mjs'
 import {createCore} from '../packages/kb-core/src/kbcore.js'
 
-const release=version=>({package:'@local/dsh-knowledge-base',version,tgz:`local-dsh-knowledge-base-${version}.tgz`,sha256:'a'.repeat(64),buildId:'b'.repeat(16),bytes:100})
-const mockFetch=version=>async url=>Response.json(url.endsWith('preview-manifest.json')?{package:'@local/dsh-knowledge-base',channel:'preview',active:false}:{...release(version),files:[{padding:'x'.repeat(80000)}]})
+const release=version=>({package:'@kingsleyasher/dsh-knowledge-base',version,tgz:`local-dsh-knowledge-base-${version}.tgz`,sha256:'a'.repeat(64),buildId:'b'.repeat(16),bytes:100})
+const mockFetch=version=>async url=>Response.json(url.endsWith('preview-manifest.json')?{package:'@kingsleyasher/dsh-knowledge-base',channel:'preview',active:false}:{...release(version),files:[{padding:'x'.repeat(80000)}]})
 
 test('legacy local builds query a real feed, expose migration, and do not auto-install',async()=>{
  const r=await createUpdateChecker({currentVersion:'2.3.1+desktop.1',sourceIds:['github'],fetch:mockFetch('2.4.2')}).check()

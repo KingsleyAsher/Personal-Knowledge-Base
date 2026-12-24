@@ -1,3 +1,10 @@
+## 2026-12-24 · Plugin 3.2.0 · Unified package name @kingsleyasher/dsh-knowledge-base
+
+- Unified package name: the plugin `package.json`, `cordis.patch.yml`, client module id, update-manifest and archive validation, transactional updater, offline installer, release tools and preview manifest now use `@kingsleyasher/dsh-knowledge-base`, matching the npm package and the name DSH plugin management queries.
+- Automatic-update recovery: DSH plugin management can query npm versions under `@kingsleyasher/dsh-knowledge-base`; the in-plugin updater validates manifests and archives under the new name; the transactional updater accepts legacy `@local/dsh-knowledge-base` profile dependencies, lockfile entries and install directories, migrating them to the new name while preserving libraries, credentials and parsing state.
+- Manual transition for older users: the 3.1.8/3.1.9 updater validates the old package name and cannot cross the rename automatically. Remove the old plugin in DSH and install 3.2.0 once (npm `@kingsleyasher/dsh-knowledge-base@3.2.0` or the release TGZ); automatic updates resume afterwards.
+- The desktop companion plugin identity now matches 3.2.0; desktop client 2.0.3 is unchanged and does not need reinstalling.
+
 ## 2026-12-24 · Plugin 3.1.9 · DeepSeek Harness 0.4.0-alpha.1 and 0.3.0-rc.5 compatibility
 
 - DeepSeek Harness 0.4.0-alpha.1 compatibility: host request admission and client remote-service injection accept both colon forms (`connection:authentication`, `remote:session`, `remote:pluginManager`) and the 0.3 dotted forms; history pagination falls back from the removed `sessionController.page()` to `events()`; flow workspaces resolve their directory through `workspaceRegistry.environments.mainDirectory(defaultEnvironmentId)` after `Workspace.path` was removed.
