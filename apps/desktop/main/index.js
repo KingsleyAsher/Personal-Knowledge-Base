@@ -114,6 +114,8 @@ function wire(){
  register('dsh',a=>{
   if(a.method==='status')return manager.call('dsh.status');if(a.method==='task')return manager.call('task.get',{taskId:a.taskId});
   if(!['sessions','createSession','history','modelCatalog','selectModel','presets','capabilities','selectPreset','interactions','answerInteraction','follow','prompt','cancel'].includes(a.method))throw Error('未知 DSH 接口');
+  // Older shared services require a nonempty preset on the wire, even for the host default.
+  if(a.method==='createSession'&&!a.args?.preset)return writeCall('dsh.createSession',{...a.args,preset:'@host-default'},a.requestId);
   return ['createSession','selectModel','selectPreset','answerInteraction','prompt','cancel'].includes(a.method)?writeCall('dsh.'+a.method,a.args??{},a.requestId):manager.call('dsh.'+a.method,a.args??{});
  });
  register('relations',async a=>manager.call('relations.query',a));

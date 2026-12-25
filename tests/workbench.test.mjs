@@ -68,7 +68,7 @@ test('kb_search results survive a lossless JSON round trip with and without Mark
   assert.deepEqual(JSON.parse(JSON.stringify(miss)), miss)
 })
 
-test('privacy display and model access are separate; closing invalidates old request policies', async () => {
+test('privacy display and reference question access are separate; closing invalidates old request policies', async () => {
   const f = await fixture()
   await f.prefs({ showPrivate: true })
   assert((await f.call({ op: 'atlas.list' })).items.some(i => i.path.includes('secret.md')))
@@ -308,4 +308,35 @@ test('relations distinguish hidden links from absent links and keep private sugg
   assert(shown.suggestedCenters.some(f => f.path === '20-知识笔记/alpha.md'))
   const empty = await f.call({ op: 'atlas.relations', path: '20-知识笔记/beta.md' })
   assert.equal(empty.unfilteredTotal, 0)
+})
+
+
+test('ordinary model search follows display, while writes remain public and revision-checked',async()=>{
+  const f=await fixture()
+  const route=createToolRouter({kernel:{core:f.core,workbench:f.wb},wb:f.call,write:()=>{}})
+  const search=query=>route({name:'kb_search',input:{query}},{}), record=input=>route({name:'kb_record',input},{})
+  const page=await search('蓝鲸')
+  assert.equal(page.total,2);assert.doesNotMatch(JSON.stringify(page),/secret\.md|私密蓝鲸|私密标题/)
+  assert.equal((await search('   ')).ok,false)
+  await f.prefs({showPrivate:true,allowPrivateQuestions:false})
+  const visible=await search('蓝鲸')
+  assert.equal(visible.total,3)
+  assert.match(visible.hits.find(h=>h.path==='00-画像/secret.md')?.snippet,/私密蓝鲸证据/)
+  assert.equal((await f.call({op:'preferences.get'})).preferences.allowPrivateQuestions,false)
+  const note={action:'create',title:'新测试笔记',content:'冰岛白鲸样本'}
+  assert.equal((await record({...note,kind:'画像'})).ok,false)
+  assert.equal((await record({...note,source:'00-画像/secret.md'})).ok,false)
+  const made=await record(note);assert.equal(made.ok,true,JSON.stringify(made))
+  const hit=(await search(note.content)).hits.find(h=>h.entryId===made.entryId)
+  assert.equal(hit?.revision,made.revision)
+  const update={action:'update',entryId:hit.entryId,content:'更新正文'}
+  assert.equal((await record(update)).reason,'revision-required')
+  assert.equal((await record({...update,expectedRevision:'outdated'})).conflict,true)
+  assert.equal((await record({...update,expectedRevision:hit.revision})).ok,true)
+  const privateNote=await f.core.createEntry({...note,kind:'人物'})
+  assert.equal((await record({...update,entryId:privateNote.entryId,expectedRevision:privateNote.revision})).reason,'PRIVATE_HIDDEN')
+  await f.prefs({showPrivate:false})
+  const hidden=await search('蓝鲸')
+  assert.equal(hidden.total,2)
+  assert.doesNotMatch(JSON.stringify(hidden),/secret\.md|私密蓝鲸|私密标题/)
 })

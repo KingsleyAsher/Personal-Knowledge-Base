@@ -7,6 +7,7 @@ import {publishKnowledgeMemory} from '../../packages/kb-service/memory-sync.js';
 import {handleEmbeddedMemory} from '../../packages/kb-service/memory-channel.js';
 import { mountServiceHost } from '../../packages/kb-service/host-adapter.js'
 import { withHostRequestAuth } from '../../packages/kb-service/host-request-auth.js'
+import { toolWrites } from '../../packages/kb-service/operations.js'
 import { executeKbSearch, forSearchModel } from '../../packages/kb-service/tool-router.js'
 // 插件入口（host 半边）。只依赖 ctx 服务，不 import @deepseek-ai/*。
 import { buildMap, MAP_RULES_VERSION } from './map.js'
@@ -24,11 +25,11 @@ import { fileURLToPath } from 'node:url'
 import crypto from 'node:crypto'
 import { existsSync as fsExists, statSync as fsStat, readdirSync,readFileSync as fsRead } from 'node:fs'
 import path from 'node:path'
-import { mkdir, writeFile, readFile, stat, realpath, access, copyFile, readdir } from 'node:fs/promises'
+import { mkdir, writeFile, readFile, stat, realpath, access, copyFile } from 'node:fs/promises'
 import { constants as fsConstants } from 'node:fs'
 import { VERSION } from './kbcore.js'
 import { createEmbeddedKernel } from '../../packages/kb-core/index.js'
-import { apply as gatewayApply, createDelegate as createGatewayDelegate, isLiveKnowledgeGrant } from './gateway.js'
+import { apply as gatewayApply, createDelegate as createGatewayDelegate, isLiveKnowledgeGrant, isReadOnlyKnowledgeAgent } from './gateway.js'
 import { installCommandDescriptionFallback } from './command-description.js'
 import { apply as applyTodoLifecycle } from './todo-lifecycle.js'
 import { createFlowEngine } from './flows.js'
@@ -41,7 +42,7 @@ import { inspectFolder } from './importer.js'
 import { createParsingService } from './parsing.js'
 import { createParseSourceAuthority } from './parse-source-authority.js'
 import { createIndexMaintenance } from './index-maintenance.js'
-import { syncManagedFiles } from './managed-files.js'
+import { installKnowledgePolicy } from './knowledge-policy.js'
 import { createCitationGuard } from './citation-guard.js'
 import { sharedDraft, captureDocument } from './capture-surface.js'
 
@@ -95,12 +96,10 @@ export function createParseCaller(getService, config) {
     const h1 = getService('h1Isolation')
     if (h1 === null || h1 === undefined) {
       if (allowWithoutIsolation === true) {
-        const header = agent.session && agent.session.header ? agent.session.header : {}
-        const knowledgeRoot = header.agentPreset === 'knowledge' && header.origin !== 'subagent' && !header.parentSession
-        if (!isLiveKnowledgeGrant(agent, agentsService) && !knowledgeRoot) {
+        if (!isLiveKnowledgeGrant(agent, agentsService)) {
           return deny('PARSE_DELEGATION_REQUIRED', '兼容模式仍需知识库授权：请用 agent_call(target="knowledge") 委派解析')
         }
-        return { ok: true, via: parseCfg.allowWithoutIsolation === true ? 'non-h1-explicit' : 'non-h1-verified', isolation: 'none', authorization: knowledgeRoot ? 'knowledge-root' : 'knowledge-subagent' }
+        return { ok: true, via: parseCfg.allowWithoutIsolation === true ? 'non-h1-explicit' : 'non-h1-verified', isolation: 'none', authorization: 'knowledge-subagent' }
       }
       return deny(
         'H1_REQUIRED',
@@ -119,12 +118,6 @@ export function createParseCaller(getService, config) {
     }
     // ② 实时 knowledge 授权（授予/撤销同源台账 + 活对象身份）。
     if (isLiveKnowledgeGrant(agent, agentsService)) return { ok: true, via: 'knowledge-subagent' }
-    const header = agent.session && agent.session.header ? agent.session.header : {}
-    // 根级知识库会话：宿主/界面选定的预设是宿主持久元数据，不是模型自报（与 H1 的
-    // agent/created 判据一致）。仍然要求上面 ①②③ 全部成立，所以伪造会话头没有用。
-    if (header.agentPreset === 'knowledge' && header.origin !== 'subagent' && !header.parentSession) {
-      return { ok: true, via: 'knowledge-root' }
-    }
     return deny('PARSE_DELEGATION_REQUIRED', '这条会话没有实时的知识库授权：解析只能由知识库子代理执行（请用 agent_call(target="knowledge") 委派）')
   }
 }
@@ -187,56 +180,11 @@ export function resolveStateDir(config, pkgRoot) {
   return { stateDir, source, profileDir }
 }
 
-/**
- * 把随包分发的 skills/ 铺到预设技能目录。
- * 背景：0.1.7 起预设是 profile 组合里的声明行，`customSkillDirs` 只能写绝对路径；
- * 若不铺过去，换台机器上「技能随包分发」实际为 0 个技能。
- * 目标目录与预设里 customSkillDirs 保持一致：<DSH_HOME>/.agent-presets/knowledge/skills
- *
- * 2026-10-18 修订（预设接管前的必要加固）：原实现「只补缺失文件」有两个后果——
- *   ① 插件升级后技能内容永远停在第一次铺开的那版（实测本机文件停在 2026-10-01）；
- *   ② 想更新就只能手删目录，而手删又会连用户改动一起丢。
- * 现改为**托管清单**：`<target>/.kb-managed.json` 记录「上次是我们写进去的」每个文件的 sha256。
- *   · 缺失 → 写入；内容相同 → 跳过；
- *   · 内容不同且**与我们上次写入的哈希一致**（说明用户没改过）→ 覆盖为新版；
- *   · 内容不同且与上次哈希不一致（用户自己改过）→ **保留用户版本**并告警，不覆盖。
- */
-export async function bootstrapSkills(pkgRoot, log) {
-  try {
-    const from=path.join(pkgRoot,'skills'),home=process.env.DSH_HOME||path.join(process.env.USERPROFILE||os.homedir(),'.dsh')
-    if(!fsExists(from))return {files:[],conflicts:0,reason:'no-bundled-skills'}
-    const target=path.join(home,'.agent-presets','knowledge','skills'),items=[]
-    const walk=async(dir,prefix='')=>{for(const row of await readdir(dir,{withFileTypes:true})){
-      const rel=prefix+row.name
-      if(row.isDirectory())await walk(path.join(dir,row.name),rel+'/')
-      else if(row.isFile())items.push({path:rel,content:await readFile(path.join(dir,row.name)),instructions:true,version:PLUGIN_VERSION})
-    }}
-    await walk(from)
-    const result=await syncManagedFiles({root:target,items})
-    const refreshed=result.files.filter(r=>r.status==='updated').length,copied=result.files.filter(r=>r.status==='created').length
-    return {...result,target,copied,refreshed,kept:result.conflicts,skipped:result.files.length-copied-refreshed-result.conflicts,needsNewSession:copied+refreshed>0}
-  }catch(error){log('warn','技能升级待处理：'+String(error.code||error.message));return {files:[],conflicts:1,reason:error.code||'error',needsNewSession:false}}
-}
-
-export async function bootstrapPreset(pkgRoot,profileDir,log) {
-  try {
-    const existing=path.join(profileDir,'cordis.patch.yml')
-    if(!fsExists(existing))return {files:[],conflicts:0,status:'not-present'}
-    const profileText=await readFile(existing,'utf8')
-    if(!/^\s*(?:-\s*)?id:\s*preset-knowledge\s*$/m.test(profileText))return {files:[],conflicts:0,status:'bundled-preset',target:profileDir}
-    const content=await readFile(path.join(pkgRoot,'presets','01-knowledge-agent.patch.yml'))
-    const result=await syncManagedFiles({root:profileDir,items:[{path:'cordis.patch.yml',content,version:PLUGIN_VERSION,instructions:true}],manifest:'.kb-preset-managed.json',backup:'.kb-preset-backups',candidates:'.kb-preset-candidates'})
-    return {...result,target:profileDir,needsRestart:result.files.some(f=>['created','updated'].includes(f.status))}
-  }catch(error){log('warn','预设升级检查待处理：'+String(error.code||error.message));return {files:[],conflicts:1,reason:error.code||'error'}}
-}
-
 export function apply(ctx, config) {
-  applyTodoLifecycle(ctx)
-  ctx.effect(() => installCommandDescriptionFallback(ctx, agent => {
-    const agents = ctx.get('agents'), header = agent?.session?.header || {}
-    return !!agent && agents?.get(agent.id) === agent && (isLiveKnowledgeGrant(agent, agents) ||
-      (header.agentPreset === 'knowledge' && header.origin !== 'subagent' && !header.parentSession))
-  }), 'kb: tolerate missing command display description')
+  installKnowledgePolicy(ctx)
+  const authorized = agent => isLiveKnowledgeGrant(agent, ctx.get('agents'))
+  applyTodoLifecycle(ctx, authorized)
+  ctx.effect(() => installCommandDescriptionFallback(ctx, authorized), 'kb: tolerate missing command display description')
   const sharedState=resolveStateDir(config??{},path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..'))
   let sharedRoot=config?.kbPath
   if(!sharedRoot)try{sharedRoot=JSON.parse(fsRead(path.join(sharedState.stateDir,'config.json'),'utf8')).kbPath}catch{}
@@ -248,7 +196,7 @@ export function apply(ctx, config) {
     ctx.inject(['webServer'],scope=>scope.effect(()=>scope.webServer.register({kind:'exact',path:'/kb-upgrade/status',handler:withHostRequestAuth(scope,(_req,res)=>{res.statusCode=200;res.setHeader('content-type','application/json');res.end(JSON.stringify(handoffApi.status()))})}),'kb: update recovery status'))
     const sharedFlowWorkspace=createFlowWorkspaceManager({getRegistry:()=>ctx.get('workspaceRegistry')})
     const packagedPython=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../../runtime/python/python.exe')
-    ctx.inject(['tools','agents'],scope=>scope.effect(async () => { try{await mountServiceHost(scope, config, { isLiveKnowledgeGrant, gatewayApply, createCitationGuard, getFlowWorkspace:root=>sharedFlowWorkspace.ensure(root),installApi:handler=>handoffApi.attach(handler),legacyStateDir:sharedState.stateDir,profileDir:sharedState.profileDir,library:sharedRoot,python:await resolveHostPython(path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..')), build: await readCandidateBuild(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')) });}catch(error){handoffApi.fail(error);throw error} }, 'kb-service: explicit shared mode'))
+    ctx.inject(['tools','agents'],scope=>scope.effect(async () => { try{await mountServiceHost(scope, config, { isLiveKnowledgeGrant, isReadOnlyKnowledgeAgent, gatewayApply, createCitationGuard, getFlowWorkspace:root=>sharedFlowWorkspace.ensure(root),installApi:handler=>handoffApi.attach(handler),legacyStateDir:sharedState.stateDir,profileDir:sharedState.profileDir,library:sharedRoot,python:await resolveHostPython(path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..')), build: await readCandidateBuild(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')) });}catch(error){handoffApi.fail(error);throw error} }, 'kb-service: explicit shared mode'))
     return
   }
   const firstSharedEnabled = process.platform === 'win32' && (config?.runtimeMode ?? 'auto') === 'auto'
@@ -279,7 +227,7 @@ export function apply(ctx, config) {
     return controller ?? null
   }
   const embeddedKernel = createEmbeddedKernel({ stateDir, config, ports: { downloadExtension: downloadBrowserExtension, getParsing: () => parsingService, getFlows: () => ensureFlowEngine(), getImports: () => importService,
-    getUpgradeContext: async({retry=false}={})=>{if(retry){skillsUpgrade=bootstrapSkills(pkgRoot,log);presetUpgrade=bootstrapPreset(pkgRoot,stateResolved.profileDir,log)}const skills=await skillsUpgrade,preset=await presetUpgrade;return {version:PLUGIN_VERSION,buildId:buildInfo.buildId||'loading',runtimeId:startedAt,external:{skills,preset,conflicts:(skills.conflicts||0)+(preset.conflicts||0),needsNewSession:skills.needsNewSession,needsRestart:preset.needsRestart}}},
+    getUpgradeContext: async () => ({ version: PLUGIN_VERSION, buildId: buildInfo.buildId || 'loading', runtimeId: startedAt }),
     getFileActions: () => hostFileActions(), getAIWorkspace: root => flowWorkspaceManager.ensure(root),
     log: (level, message) => console[level === 'warn' ? 'warn' : 'log']('[kb-workbench] ' + message) } })
   const workbench = embeddedKernel.workbench
@@ -320,13 +268,11 @@ let parsingService = null
    * 同名同版本号的不同构建 → buildId 必然不同，运行态可核对，不再靠"版本号自称"。
    */
   const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
-  // 随包技能：只补缺失文件，失败只告警、不影响工具注册。
-  let skillsUpgrade=bootstrapSkills(pkgRoot, log),presetUpgrade=bootstrapPreset(pkgRoot,stateResolved.profileDir,log)
   const buildInfo = { version: PLUGIN_VERSION, buildId: null, files: [], stateDirSource: stateResolved.source, profile: stateResolved.profileDir }
   const buildPromise = (async () => {
     // 2026-10-18：新增 gateway.js / flows.js 两个**装载文件** —— buildId 必须覆盖它们，
     // 否则改了流程实现而 buildId 不变，"构建=版本/buildId"这条唯一硬判据就失效了。
-    const list = ['package.json', 'cordis.patch.yml', 'src/host/index.js', 'src/host/kbcore.js', 'src/host/fsindex.js', 'src/host/importer.js', 'src/host/import-service.js', 'src/host/map.js', 'src/host/selftest.js', 'src/host/gateway.js', 'src/host/flows.js', 'src/host/parsing.js', 'src/host/updates.js', 'src/host/flow-workspace.js', 'src/client/index.js', 'src/host/parse-presets.js', 'src/host/parse-credentials.js', 'src/host/parse-native.js', 'src/host/parse-discovery.js', 'src/host/index-maintenance.js', 'tools/kb-local-model.py', 'tools/kb-pdf-pages.py', 'src/host/workbench.js', 'src/host/workbench-state.js', 'src/host/workbench-backup.js', 'src/client/workbench-ui.js', 'src/client/pdfjs/cmaps/78-EUC-H.bcmap', 'src/client/pdfjs/cmaps/78-EUC-V.bcmap', 'src/client/pdfjs/cmaps/78-H.bcmap', 'src/client/pdfjs/cmaps/78-RKSJ-H.bcmap', 'src/client/pdfjs/cmaps/78-RKSJ-V.bcmap', 'src/client/pdfjs/cmaps/78-V.bcmap', 'src/client/pdfjs/cmaps/78ms-RKSJ-H.bcmap', 'src/client/pdfjs/cmaps/78ms-RKSJ-V.bcmap', 'src/client/pdfjs/cmaps/83pv-RKSJ-H.bcmap', 'src/client/pdfjs/cmaps/90ms-RKSJ-H.bcmap', 'src/client/pdfjs/cmaps/90ms-RKSJ-V.bcmap', 'src/client/pdfjs/cmaps/90msp-RKSJ-H.bcmap', 'src/client/pdfjs/cmaps/90msp-RKSJ-V.bcmap', 'src/client/pdfjs/cmaps/90pv-RKSJ-H.bcmap', 'src/client/pdfjs/cmaps/90pv-RKSJ-V.bcmap', 'src/client/pdfjs/cmaps/Add-H.bcmap', 'src/client/pdfjs/cmaps/Add-RKSJ-H.bcmap', 'src/client/pdfjs/cmaps/Add-RKSJ-V.bcmap', 'src/client/pdfjs/cmaps/Add-V.bcmap', 'src/client/pdfjs/cmaps/Adobe-CNS1-0.bcmap', 'src/client/pdfjs/cmaps/Adobe-CNS1-1.bcmap', 'src/client/pdfjs/cmaps/Adobe-CNS1-2.bcmap', 'src/client/pdfjs/cmaps/Adobe-CNS1-3.bcmap', 'src/client/pdfjs/cmaps/Adobe-CNS1-4.bcmap', 'src/client/pdfjs/cmaps/Adobe-CNS1-5.bcmap', 'src/client/pdfjs/cmaps/Adobe-CNS1-6.bcmap', 'src/client/pdfjs/cmaps/Adobe-CNS1-UCS2.bcmap', 'src/client/pdfjs/cmaps/Adobe-GB1-0.bcmap', 'src/client/pdfjs/cmaps/Adobe-GB1-1.bcmap', 'src/client/pdfjs/cmaps/Adobe-GB1-2.bcmap', 'src/client/pdfjs/cmaps/Adobe-GB1-3.bcmap', 'src/client/pdfjs/cmaps/Adobe-GB1-4.bcmap', 'src/client/pdfjs/cmaps/Adobe-GB1-5.bcmap', 'src/client/pdfjs/cmaps/Adobe-GB1-UCS2.bcmap', 'src/client/pdfjs/cmaps/Adobe-Japan1-0.bcmap', 'src/client/pdfjs/cmaps/Adobe-Japan1-1.bcmap', 'src/client/pdfjs/cmaps/Adobe-Japan1-2.bcmap', 'src/client/pdfjs/cmaps/Adobe-Japan1-3.bcmap', 'src/client/pdfjs/cmaps/Adobe-Japan1-4.bcmap', 'src/client/pdfjs/cmaps/Adobe-Japan1-5.bcmap', 'src/client/pdfjs/cmaps/Adobe-Japan1-6.bcmap', 'src/client/pdfjs/cmaps/Adobe-Japan1-UCS2.bcmap', 'src/client/pdfjs/cmaps/Adobe-Korea1-0.bcmap', 'src/client/pdfjs/cmaps/Adobe-Korea1-1.bcmap', 'src/client/pdfjs/cmaps/Adobe-Korea1-2.bcmap', 'src/client/pdfjs/cmaps/Adobe-Korea1-UCS2.bcmap', 'src/client/pdfjs/cmaps/B5-H.bcmap', 'src/client/pdfjs/cmaps/B5-V.bcmap', 'src/client/pdfjs/cmaps/B5pc-H.bcmap', 'src/client/pdfjs/cmaps/B5pc-V.bcmap', 'src/client/pdfjs/cmaps/CNS-EUC-H.bcmap', 'src/client/pdfjs/cmaps/CNS-EUC-V.bcmap', 'src/client/pdfjs/cmaps/CNS1-H.bcmap', 'src/client/pdfjs/cmaps/CNS1-V.bcmap', 'src/client/pdfjs/cmaps/CNS2-H.bcmap', 'src/client/pdfjs/cmaps/CNS2-V.bcmap', 'src/client/pdfjs/cmaps/ETen-B5-H.bcmap', 'src/client/pdfjs/cmaps/ETen-B5-V.bcmap', 'src/client/pdfjs/cmaps/ETenms-B5-H.bcmap', 'src/client/pdfjs/cmaps/ETenms-B5-V.bcmap', 'src/client/pdfjs/cmaps/ETHK-B5-H.bcmap', 'src/client/pdfjs/cmaps/ETHK-B5-V.bcmap', 'src/client/pdfjs/cmaps/EUC-H.bcmap', 'src/client/pdfjs/cmaps/EUC-V.bcmap', 'src/client/pdfjs/cmaps/Ext-H.bcmap', 'src/client/pdfjs/cmaps/Ext-RKSJ-H.bcmap', 'src/client/pdfjs/cmaps/Ext-RKSJ-V.bcmap', 'src/client/pdfjs/cmaps/Ext-V.bcmap', 'src/client/pdfjs/cmaps/GB-EUC-H.bcmap', 'src/client/pdfjs/cmaps/GB-EUC-V.bcmap', 'src/client/pdfjs/cmaps/GB-H.bcmap', 'src/client/pdfjs/cmaps/GB-V.bcmap', 'src/client/pdfjs/cmaps/GBK-EUC-H.bcmap', 'src/client/pdfjs/cmaps/GBK-EUC-V.bcmap', 'src/client/pdfjs/cmaps/GBK2K-H.bcmap', 'src/client/pdfjs/cmaps/GBK2K-V.bcmap', 'src/client/pdfjs/cmaps/GBKp-EUC-H.bcmap', 'src/client/pdfjs/cmaps/GBKp-EUC-V.bcmap', 'src/client/pdfjs/cmaps/GBpc-EUC-H.bcmap', 'src/client/pdfjs/cmaps/GBpc-EUC-V.bcmap', 'src/client/pdfjs/cmaps/GBT-EUC-H.bcmap', 'src/client/pdfjs/cmaps/GBT-EUC-V.bcmap', 'src/client/pdfjs/cmaps/GBT-H.bcmap', 'src/client/pdfjs/cmaps/GBT-V.bcmap', 'src/client/pdfjs/cmaps/GBTpc-EUC-H.bcmap', 'src/client/pdfjs/cmaps/GBTpc-EUC-V.bcmap', 'src/client/pdfjs/cmaps/H.bcmap', 'src/client/pdfjs/cmaps/Hankaku.bcmap', 'src/client/pdfjs/cmaps/Hiragana.bcmap', 'src/client/pdfjs/cmaps/HKdla-B5-H.bcmap', 'src/client/pdfjs/cmaps/HKdla-B5-V.bcmap', 'src/client/pdfjs/cmaps/HKdlb-B5-H.bcmap', 'src/client/pdfjs/cmaps/HKdlb-B5-V.bcmap', 'src/client/pdfjs/cmaps/HKgccs-B5-H.bcmap', 'src/client/pdfjs/cmaps/HKgccs-B5-V.bcmap', 'src/client/pdfjs/cmaps/HKm314-B5-H.bcmap', 'src/client/pdfjs/cmaps/HKm314-B5-V.bcmap', 'src/client/pdfjs/cmaps/HKm471-B5-H.bcmap', 'src/client/pdfjs/cmaps/HKm471-B5-V.bcmap', 'src/client/pdfjs/cmaps/HKscs-B5-H.bcmap', 'src/client/pdfjs/cmaps/HKscs-B5-V.bcmap', 'src/client/pdfjs/cmaps/Katakana.bcmap', 'src/client/pdfjs/cmaps/KSC-EUC-H.bcmap', 'src/client/pdfjs/cmaps/KSC-EUC-V.bcmap', 'src/client/pdfjs/cmaps/KSC-H.bcmap', 'src/client/pdfjs/cmaps/KSC-Johab-H.bcmap', 'src/client/pdfjs/cmaps/KSC-Johab-V.bcmap', 'src/client/pdfjs/cmaps/KSC-V.bcmap', 'src/client/pdfjs/cmaps/KSCms-UHC-H.bcmap', 'src/client/pdfjs/cmaps/KSCms-UHC-HW-H.bcmap', 'src/client/pdfjs/cmaps/KSCms-UHC-HW-V.bcmap', 'src/client/pdfjs/cmaps/KSCms-UHC-V.bcmap', 'src/client/pdfjs/cmaps/KSCpc-EUC-H.bcmap', 'src/client/pdfjs/cmaps/KSCpc-EUC-V.bcmap', 'src/client/pdfjs/cmaps/LICENSE', 'src/client/pdfjs/cmaps/NWP-H.bcmap', 'src/client/pdfjs/cmaps/NWP-V.bcmap', 'src/client/pdfjs/cmaps/RKSJ-H.bcmap', 'src/client/pdfjs/cmaps/RKSJ-V.bcmap', 'src/client/pdfjs/cmaps/Roman.bcmap', 'src/client/pdfjs/cmaps/UniCNS-UCS2-H.bcmap', 'src/client/pdfjs/cmaps/UniCNS-UCS2-V.bcmap', 'src/client/pdfjs/cmaps/UniCNS-UTF16-H.bcmap', 'src/client/pdfjs/cmaps/UniCNS-UTF16-V.bcmap', 'src/client/pdfjs/cmaps/UniCNS-UTF32-H.bcmap', 'src/client/pdfjs/cmaps/UniCNS-UTF32-V.bcmap', 'src/client/pdfjs/cmaps/UniCNS-UTF8-H.bcmap', 'src/client/pdfjs/cmaps/UniCNS-UTF8-V.bcmap', 'src/client/pdfjs/cmaps/UniGB-UCS2-H.bcmap', 'src/client/pdfjs/cmaps/UniGB-UCS2-V.bcmap', 'src/client/pdfjs/cmaps/UniGB-UTF16-H.bcmap', 'src/client/pdfjs/cmaps/UniGB-UTF16-V.bcmap', 'src/client/pdfjs/cmaps/UniGB-UTF32-H.bcmap', 'src/client/pdfjs/cmaps/UniGB-UTF32-V.bcmap', 'src/client/pdfjs/cmaps/UniGB-UTF8-H.bcmap', 'src/client/pdfjs/cmaps/UniGB-UTF8-V.bcmap', 'src/client/pdfjs/cmaps/UniJIS-UCS2-H.bcmap', 'src/client/pdfjs/cmaps/UniJIS-UCS2-HW-H.bcmap', 'src/client/pdfjs/cmaps/UniJIS-UCS2-HW-V.bcmap', 'src/client/pdfjs/cmaps/UniJIS-UCS2-V.bcmap', 'src/client/pdfjs/cmaps/UniJIS-UTF16-H.bcmap', 'src/client/pdfjs/cmaps/UniJIS-UTF16-V.bcmap', 'src/client/pdfjs/cmaps/UniJIS-UTF32-H.bcmap', 'src/client/pdfjs/cmaps/UniJIS-UTF32-V.bcmap', 'src/client/pdfjs/cmaps/UniJIS-UTF8-H.bcmap', 'src/client/pdfjs/cmaps/UniJIS-UTF8-V.bcmap', 'src/client/pdfjs/cmaps/UniJIS2004-UTF16-H.bcmap', 'src/client/pdfjs/cmaps/UniJIS2004-UTF16-V.bcmap', 'src/client/pdfjs/cmaps/UniJIS2004-UTF32-H.bcmap', 'src/client/pdfjs/cmaps/UniJIS2004-UTF32-V.bcmap', 'src/client/pdfjs/cmaps/UniJIS2004-UTF8-H.bcmap', 'src/client/pdfjs/cmaps/UniJIS2004-UTF8-V.bcmap', 'src/client/pdfjs/cmaps/UniJISPro-UCS2-HW-V.bcmap', 'src/client/pdfjs/cmaps/UniJISPro-UCS2-V.bcmap', 'src/client/pdfjs/cmaps/UniJISPro-UTF8-V.bcmap', 'src/client/pdfjs/cmaps/UniJISX0213-UTF32-H.bcmap', 'src/client/pdfjs/cmaps/UniJISX0213-UTF32-V.bcmap', 'src/client/pdfjs/cmaps/UniJISX02132004-UTF32-H.bcmap', 'src/client/pdfjs/cmaps/UniJISX02132004-UTF32-V.bcmap', 'src/client/pdfjs/cmaps/UniKS-UCS2-H.bcmap', 'src/client/pdfjs/cmaps/UniKS-UCS2-V.bcmap', 'src/client/pdfjs/cmaps/UniKS-UTF16-H.bcmap', 'src/client/pdfjs/cmaps/UniKS-UTF16-V.bcmap', 'src/client/pdfjs/cmaps/UniKS-UTF32-H.bcmap', 'src/client/pdfjs/cmaps/UniKS-UTF32-V.bcmap', 'src/client/pdfjs/cmaps/UniKS-UTF8-H.bcmap', 'src/client/pdfjs/cmaps/UniKS-UTF8-V.bcmap', 'src/client/pdfjs/cmaps/V.bcmap', 'src/client/pdfjs/cmaps/WP-Symbol.bcmap', 'src/client/pdfjs/LICENSE', 'src/client/pdfjs/pdf.mjs', 'src/client/pdfjs/pdf.worker.mjs', 'src/client/pdfjs/standard_fonts/FoxitDingbats.pfb', 'src/client/pdfjs/standard_fonts/FoxitFixed.pfb', 'src/client/pdfjs/standard_fonts/FoxitFixedBold.pfb', 'src/client/pdfjs/standard_fonts/FoxitFixedBoldItalic.pfb', 'src/client/pdfjs/standard_fonts/FoxitFixedItalic.pfb', 'src/client/pdfjs/standard_fonts/FoxitSerif.pfb', 'src/client/pdfjs/standard_fonts/FoxitSerifBold.pfb', 'src/client/pdfjs/standard_fonts/FoxitSerifBoldItalic.pfb', 'src/client/pdfjs/standard_fonts/FoxitSerifItalic.pfb', 'src/client/pdfjs/standard_fonts/FoxitSymbol.pfb', 'src/client/pdfjs/standard_fonts/LiberationSans-Bold.ttf', 'src/client/pdfjs/standard_fonts/LiberationSans-BoldItalic.ttf', 'src/client/pdfjs/standard_fonts/LiberationSans-Italic.ttf', 'src/client/pdfjs/standard_fonts/LiberationSans-Regular.ttf', 'src/client/pdfjs/standard_fonts/LICENSE_FOXIT', 'src/client/pdfjs/standard_fonts/LICENSE_LIBERATION', 'src/client/pdfjs/wasm/jbig2.wasm', 'src/client/pdfjs/wasm/LICENSE_JBIG2', 'src/client/pdfjs/wasm/LICENSE_OPENJPEG', 'src/client/pdfjs/wasm/LICENSE_PDFJS_JBIG2', 'src/client/pdfjs/wasm/LICENSE_PDFJS_OPENJPEG', 'src/client/pdfjs/wasm/LICENSE_PDFJS_QCMS', 'src/client/pdfjs/wasm/LICENSE_QCMS', 'src/client/pdfjs/wasm/openjpeg.wasm', 'src/client/pdfjs/wasm/openjpeg_nowasm_fallback.js', 'src/client/pdfjs/wasm/qcms_bg.wasm', 'browser-extension/manifest.json', 'browser-extension/options.html', 'browser-extension/options.js', 'browser-extension/popup.html', 'browser-extension/popup.js', 'browser-extension/style.css', 'src/host/capture-surface.js', 'src/client/capture.html', 'src/client/capture.js', 'src/client/capture.css', 'src/client/capture-sw.js', 'src/client/capture.webmanifest', 'src/client/capture-icon.svg', 'src/client/capture-icon-192.png', 'src/client/capture-icon-512.png', 'src/host/workbench-question.js', 'src/host/workbench-links.js', 'src/host/workbench-deliverables.js', 'src/client/workbench-theme.css', 'src/client/workbench-features.js', 'src/client/workbench-relations.js', 'src/host/workbench-files.js', 'src/host/workbench-trash.js', 'src/host/workbench-relation-index.js', 'src/host/parse-source-authority.js', 'src/host/versioning.js', 'src/host/retrieval.js', 'src/host/retrieval-api.js', 'src/host/retrieval-chunks.js', 'src/host/retrieval-worker.js', 'RETRIEVAL.md', 'src/host/retrieval-pool.js', 'src/host/managed-files.js', 'src/host/system-upgrades.js', 'presets/01-knowledge-agent.patch.yml', 'skills/personal-knowledge-base/SKILL.md', 'src/host/citation-guard.js', 'browser-extension/background.js', 'browser-extension/icons/knowledge-base-128.png', 'browser-extension/icons/knowledge-base-16.png', 'browser-extension/icons/knowledge-base-32.png', 'browser-extension/icons/knowledge-base-48.png', 'PERFORMANCE.md', 'src/host/retrieval-cache.js', 'src/host/relation-name-lookup.js', 'EXISTING-FRAMEWORK-OPTIMIZATION.md', 'src/host/runtime-resources.js', 'src/host/storage-io.js', 'src/host/index-policy.js', 'src/host/index-policy-service.js', 'src/client/knowledge-ui.css', 'src/host/workbench-inbox.js', 'packages/kb-core/index.js', 'packages/kb-core/package.json', 'packages/kb-core/src/capture-surface.js', 'packages/kb-core/src/documents.js', 'packages/kb-core/src/embedded.js', 'packages/kb-core/src/flows.js', 'packages/kb-core/src/fsindex.js', 'packages/kb-core/src/import-service.js', 'packages/kb-core/src/importer.js', 'packages/kb-core/src/index-maintenance.js', 'packages/kb-core/src/index-policy-service.js', 'packages/kb-core/src/index-policy.js', 'packages/kb-core/src/kbcore.js', 'packages/kb-core/src/library-state.js', 'packages/kb-core/src/managed-files.js', 'packages/kb-core/src/map.js', 'packages/kb-core/src/parse-credentials.js', 'packages/kb-core/src/parse-discovery.js', 'packages/kb-core/src/parse-native.js', 'packages/kb-core/src/parse-presets.js', 'packages/kb-core/src/parsing.js', 'packages/kb-core/src/relation-name-lookup.js', 'packages/kb-core/src/retrieval-api.js', 'packages/kb-core/src/retrieval-cache.js', 'packages/kb-core/src/retrieval-chunks.js', 'packages/kb-core/src/retrieval-pool.js', 'packages/kb-core/src/retrieval-worker.js', 'packages/kb-core/src/retrieval.js', 'packages/kb-core/src/runtime-resources.js', 'packages/kb-core/src/storage-io.js', 'packages/kb-core/src/system-upgrades.js', 'packages/kb-core/src/workbench-backup.js', 'packages/kb-core/src/workbench-deliverables.js', 'packages/kb-core/src/workbench-files.js', 'packages/kb-core/src/workbench-inbox.js', 'packages/kb-core/src/workbench-links.js', 'packages/kb-core/src/workbench-question.js', 'packages/kb-core/src/workbench-relation-index.js', 'packages/kb-core/src/workbench-state.js', 'packages/kb-core/src/workbench-trash.js', 'packages/kb-core/src/workbench.js', 'packages/kb-contracts/index.js', 'packages/kb-contracts/package.json', 'packages/kb-contracts/schema.js', 'packages/kb-contracts/node.js', 'packages/kb-core/src/service-ownership.js', 'packages/kb-service/auth.js', 'packages/kb-service/build.js', 'packages/kb-service/client.js', 'packages/kb-service/host-adapter.js', 'packages/kb-service/desktop-host-links.js', 'packages/kb-service/index.js', 'packages/kb-service/io.js', 'packages/kb-service/launcher.js', 'packages/kb-service/main.js', 'packages/kb-service/migration.js', 'packages/kb-service/native.py', 'packages/kb-service/package.json', 'packages/kb-service/service.js', 'packages/kb-service/tool-definitions.json', 'packages/kb-service/cli.js', 'packages/kb-core/src/flow-workspace.js', 'packages/kb-core/src/inbox-flow.js', 'packages/kb-core/src/parse-source-authority.js', 'packages/kb-contracts/desktop.js', 'packages/kb-contracts/tools.js', 'packages/kb-service/clipper.js', 'packages/kb-service/desktop-files.js', 'packages/kb-service/dsh-broker.js', 'packages/kb-service/dsh-host.js', 'packages/kb-service/dsh-stream-relay.js', 'packages/kb-service/engines.js', 'packages/kb-service/extension.js', 'packages/kb-service/host-assets.js', 'packages/kb-service/inbox-host.js', 'packages/kb-service/inbox-jobs.js', 'packages/kb-service/legacy-ports.js', 'packages/kb-service/operations.js', 'packages/kb-service/runtime.js', 'packages/kb-service/tool-router.js', 'packages/kb-service/vector-profiles.js', 'src/host/command-description.js', 'src/host/todo-lifecycle.js', 'src/client/todo-lifecycle-ui.js', 'packages/kb-service/memory-channel.js', 'packages/kb-service/memory-sync.js', 'packages/kb-contracts/version-policy.js', 'packages/kb-service/host-updates.js', 'packages/kb-service/host-python.js', 'packages/kb-core/src/source-references.js', 'packages/kb-core/src/parse-job-storage.js', 'packages/kb-service/safe-update.js', 'tools/kb-transactional-update.py', 'packages/kb-service/legacy-handoff.js', 'packages/kb-service/handoff-api.js', 'packages/kb-core/src/library-framework.js', 'packages/kb-core/src/file-catalog.js', 'packages/kb-core/src/index-architecture.js', 'packages/kb-core/src/file-classification.js', 'packages/kb-core/src/association-index.js', 'packages/kb-service/compatibility.js', 'packages/kb-service/launch-lock.js', 'packages/kb-service/first-library-handoff.js', 'packages/kb-service/host-request-auth.js']
+    const list = ['package.json', 'cordis.patch.yml', 'src/host/index.js', 'src/host/kbcore.js', 'src/host/fsindex.js', 'src/host/importer.js', 'src/host/import-service.js', 'src/host/map.js', 'src/host/selftest.js', 'src/host/gateway.js', 'src/host/flows.js', 'src/host/parsing.js', 'src/host/updates.js', 'src/host/flow-workspace.js', 'src/client/index.js', 'src/host/parse-presets.js', 'src/host/parse-credentials.js', 'src/host/parse-native.js', 'src/host/parse-discovery.js', 'src/host/index-maintenance.js', 'tools/kb-local-model.py', 'tools/kb-pdf-pages.py', 'src/host/workbench.js', 'src/host/workbench-state.js', 'src/host/workbench-backup.js', 'src/client/workbench-ui.js', 'src/client/pdfjs/cmaps/78-EUC-H.bcmap', 'src/client/pdfjs/cmaps/78-EUC-V.bcmap', 'src/client/pdfjs/cmaps/78-H.bcmap', 'src/client/pdfjs/cmaps/78-RKSJ-H.bcmap', 'src/client/pdfjs/cmaps/78-RKSJ-V.bcmap', 'src/client/pdfjs/cmaps/78-V.bcmap', 'src/client/pdfjs/cmaps/78ms-RKSJ-H.bcmap', 'src/client/pdfjs/cmaps/78ms-RKSJ-V.bcmap', 'src/client/pdfjs/cmaps/83pv-RKSJ-H.bcmap', 'src/client/pdfjs/cmaps/90ms-RKSJ-H.bcmap', 'src/client/pdfjs/cmaps/90ms-RKSJ-V.bcmap', 'src/client/pdfjs/cmaps/90msp-RKSJ-H.bcmap', 'src/client/pdfjs/cmaps/90msp-RKSJ-V.bcmap', 'src/client/pdfjs/cmaps/90pv-RKSJ-H.bcmap', 'src/client/pdfjs/cmaps/90pv-RKSJ-V.bcmap', 'src/client/pdfjs/cmaps/Add-H.bcmap', 'src/client/pdfjs/cmaps/Add-RKSJ-H.bcmap', 'src/client/pdfjs/cmaps/Add-RKSJ-V.bcmap', 'src/client/pdfjs/cmaps/Add-V.bcmap', 'src/client/pdfjs/cmaps/Adobe-CNS1-0.bcmap', 'src/client/pdfjs/cmaps/Adobe-CNS1-1.bcmap', 'src/client/pdfjs/cmaps/Adobe-CNS1-2.bcmap', 'src/client/pdfjs/cmaps/Adobe-CNS1-3.bcmap', 'src/client/pdfjs/cmaps/Adobe-CNS1-4.bcmap', 'src/client/pdfjs/cmaps/Adobe-CNS1-5.bcmap', 'src/client/pdfjs/cmaps/Adobe-CNS1-6.bcmap', 'src/client/pdfjs/cmaps/Adobe-CNS1-UCS2.bcmap', 'src/client/pdfjs/cmaps/Adobe-GB1-0.bcmap', 'src/client/pdfjs/cmaps/Adobe-GB1-1.bcmap', 'src/client/pdfjs/cmaps/Adobe-GB1-2.bcmap', 'src/client/pdfjs/cmaps/Adobe-GB1-3.bcmap', 'src/client/pdfjs/cmaps/Adobe-GB1-4.bcmap', 'src/client/pdfjs/cmaps/Adobe-GB1-5.bcmap', 'src/client/pdfjs/cmaps/Adobe-GB1-UCS2.bcmap', 'src/client/pdfjs/cmaps/Adobe-Japan1-0.bcmap', 'src/client/pdfjs/cmaps/Adobe-Japan1-1.bcmap', 'src/client/pdfjs/cmaps/Adobe-Japan1-2.bcmap', 'src/client/pdfjs/cmaps/Adobe-Japan1-3.bcmap', 'src/client/pdfjs/cmaps/Adobe-Japan1-4.bcmap', 'src/client/pdfjs/cmaps/Adobe-Japan1-5.bcmap', 'src/client/pdfjs/cmaps/Adobe-Japan1-6.bcmap', 'src/client/pdfjs/cmaps/Adobe-Japan1-UCS2.bcmap', 'src/client/pdfjs/cmaps/Adobe-Korea1-0.bcmap', 'src/client/pdfjs/cmaps/Adobe-Korea1-1.bcmap', 'src/client/pdfjs/cmaps/Adobe-Korea1-2.bcmap', 'src/client/pdfjs/cmaps/Adobe-Korea1-UCS2.bcmap', 'src/client/pdfjs/cmaps/B5-H.bcmap', 'src/client/pdfjs/cmaps/B5-V.bcmap', 'src/client/pdfjs/cmaps/B5pc-H.bcmap', 'src/client/pdfjs/cmaps/B5pc-V.bcmap', 'src/client/pdfjs/cmaps/CNS-EUC-H.bcmap', 'src/client/pdfjs/cmaps/CNS-EUC-V.bcmap', 'src/client/pdfjs/cmaps/CNS1-H.bcmap', 'src/client/pdfjs/cmaps/CNS1-V.bcmap', 'src/client/pdfjs/cmaps/CNS2-H.bcmap', 'src/client/pdfjs/cmaps/CNS2-V.bcmap', 'src/client/pdfjs/cmaps/ETen-B5-H.bcmap', 'src/client/pdfjs/cmaps/ETen-B5-V.bcmap', 'src/client/pdfjs/cmaps/ETenms-B5-H.bcmap', 'src/client/pdfjs/cmaps/ETenms-B5-V.bcmap', 'src/client/pdfjs/cmaps/ETHK-B5-H.bcmap', 'src/client/pdfjs/cmaps/ETHK-B5-V.bcmap', 'src/client/pdfjs/cmaps/EUC-H.bcmap', 'src/client/pdfjs/cmaps/EUC-V.bcmap', 'src/client/pdfjs/cmaps/Ext-H.bcmap', 'src/client/pdfjs/cmaps/Ext-RKSJ-H.bcmap', 'src/client/pdfjs/cmaps/Ext-RKSJ-V.bcmap', 'src/client/pdfjs/cmaps/Ext-V.bcmap', 'src/client/pdfjs/cmaps/GB-EUC-H.bcmap', 'src/client/pdfjs/cmaps/GB-EUC-V.bcmap', 'src/client/pdfjs/cmaps/GB-H.bcmap', 'src/client/pdfjs/cmaps/GB-V.bcmap', 'src/client/pdfjs/cmaps/GBK-EUC-H.bcmap', 'src/client/pdfjs/cmaps/GBK-EUC-V.bcmap', 'src/client/pdfjs/cmaps/GBK2K-H.bcmap', 'src/client/pdfjs/cmaps/GBK2K-V.bcmap', 'src/client/pdfjs/cmaps/GBKp-EUC-H.bcmap', 'src/client/pdfjs/cmaps/GBKp-EUC-V.bcmap', 'src/client/pdfjs/cmaps/GBpc-EUC-H.bcmap', 'src/client/pdfjs/cmaps/GBpc-EUC-V.bcmap', 'src/client/pdfjs/cmaps/GBT-EUC-H.bcmap', 'src/client/pdfjs/cmaps/GBT-EUC-V.bcmap', 'src/client/pdfjs/cmaps/GBT-H.bcmap', 'src/client/pdfjs/cmaps/GBT-V.bcmap', 'src/client/pdfjs/cmaps/GBTpc-EUC-H.bcmap', 'src/client/pdfjs/cmaps/GBTpc-EUC-V.bcmap', 'src/client/pdfjs/cmaps/H.bcmap', 'src/client/pdfjs/cmaps/Hankaku.bcmap', 'src/client/pdfjs/cmaps/Hiragana.bcmap', 'src/client/pdfjs/cmaps/HKdla-B5-H.bcmap', 'src/client/pdfjs/cmaps/HKdla-B5-V.bcmap', 'src/client/pdfjs/cmaps/HKdlb-B5-H.bcmap', 'src/client/pdfjs/cmaps/HKdlb-B5-V.bcmap', 'src/client/pdfjs/cmaps/HKgccs-B5-H.bcmap', 'src/client/pdfjs/cmaps/HKgccs-B5-V.bcmap', 'src/client/pdfjs/cmaps/HKm314-B5-H.bcmap', 'src/client/pdfjs/cmaps/HKm314-B5-V.bcmap', 'src/client/pdfjs/cmaps/HKm471-B5-H.bcmap', 'src/client/pdfjs/cmaps/HKm471-B5-V.bcmap', 'src/client/pdfjs/cmaps/HKscs-B5-H.bcmap', 'src/client/pdfjs/cmaps/HKscs-B5-V.bcmap', 'src/client/pdfjs/cmaps/Katakana.bcmap', 'src/client/pdfjs/cmaps/KSC-EUC-H.bcmap', 'src/client/pdfjs/cmaps/KSC-EUC-V.bcmap', 'src/client/pdfjs/cmaps/KSC-H.bcmap', 'src/client/pdfjs/cmaps/KSC-Johab-H.bcmap', 'src/client/pdfjs/cmaps/KSC-Johab-V.bcmap', 'src/client/pdfjs/cmaps/KSC-V.bcmap', 'src/client/pdfjs/cmaps/KSCms-UHC-H.bcmap', 'src/client/pdfjs/cmaps/KSCms-UHC-HW-H.bcmap', 'src/client/pdfjs/cmaps/KSCms-UHC-HW-V.bcmap', 'src/client/pdfjs/cmaps/KSCms-UHC-V.bcmap', 'src/client/pdfjs/cmaps/KSCpc-EUC-H.bcmap', 'src/client/pdfjs/cmaps/KSCpc-EUC-V.bcmap', 'src/client/pdfjs/cmaps/LICENSE', 'src/client/pdfjs/cmaps/NWP-H.bcmap', 'src/client/pdfjs/cmaps/NWP-V.bcmap', 'src/client/pdfjs/cmaps/RKSJ-H.bcmap', 'src/client/pdfjs/cmaps/RKSJ-V.bcmap', 'src/client/pdfjs/cmaps/Roman.bcmap', 'src/client/pdfjs/cmaps/UniCNS-UCS2-H.bcmap', 'src/client/pdfjs/cmaps/UniCNS-UCS2-V.bcmap', 'src/client/pdfjs/cmaps/UniCNS-UTF16-H.bcmap', 'src/client/pdfjs/cmaps/UniCNS-UTF16-V.bcmap', 'src/client/pdfjs/cmaps/UniCNS-UTF32-H.bcmap', 'src/client/pdfjs/cmaps/UniCNS-UTF32-V.bcmap', 'src/client/pdfjs/cmaps/UniCNS-UTF8-H.bcmap', 'src/client/pdfjs/cmaps/UniCNS-UTF8-V.bcmap', 'src/client/pdfjs/cmaps/UniGB-UCS2-H.bcmap', 'src/client/pdfjs/cmaps/UniGB-UCS2-V.bcmap', 'src/client/pdfjs/cmaps/UniGB-UTF16-H.bcmap', 'src/client/pdfjs/cmaps/UniGB-UTF16-V.bcmap', 'src/client/pdfjs/cmaps/UniGB-UTF32-H.bcmap', 'src/client/pdfjs/cmaps/UniGB-UTF32-V.bcmap', 'src/client/pdfjs/cmaps/UniGB-UTF8-H.bcmap', 'src/client/pdfjs/cmaps/UniGB-UTF8-V.bcmap', 'src/client/pdfjs/cmaps/UniJIS-UCS2-H.bcmap', 'src/client/pdfjs/cmaps/UniJIS-UCS2-HW-H.bcmap', 'src/client/pdfjs/cmaps/UniJIS-UCS2-HW-V.bcmap', 'src/client/pdfjs/cmaps/UniJIS-UCS2-V.bcmap', 'src/client/pdfjs/cmaps/UniJIS-UTF16-H.bcmap', 'src/client/pdfjs/cmaps/UniJIS-UTF16-V.bcmap', 'src/client/pdfjs/cmaps/UniJIS-UTF32-H.bcmap', 'src/client/pdfjs/cmaps/UniJIS-UTF32-V.bcmap', 'src/client/pdfjs/cmaps/UniJIS-UTF8-H.bcmap', 'src/client/pdfjs/cmaps/UniJIS-UTF8-V.bcmap', 'src/client/pdfjs/cmaps/UniJIS2004-UTF16-H.bcmap', 'src/client/pdfjs/cmaps/UniJIS2004-UTF16-V.bcmap', 'src/client/pdfjs/cmaps/UniJIS2004-UTF32-H.bcmap', 'src/client/pdfjs/cmaps/UniJIS2004-UTF32-V.bcmap', 'src/client/pdfjs/cmaps/UniJIS2004-UTF8-H.bcmap', 'src/client/pdfjs/cmaps/UniJIS2004-UTF8-V.bcmap', 'src/client/pdfjs/cmaps/UniJISPro-UCS2-HW-V.bcmap', 'src/client/pdfjs/cmaps/UniJISPro-UCS2-V.bcmap', 'src/client/pdfjs/cmaps/UniJISPro-UTF8-V.bcmap', 'src/client/pdfjs/cmaps/UniJISX0213-UTF32-H.bcmap', 'src/client/pdfjs/cmaps/UniJISX0213-UTF32-V.bcmap', 'src/client/pdfjs/cmaps/UniJISX02132004-UTF32-H.bcmap', 'src/client/pdfjs/cmaps/UniJISX02132004-UTF32-V.bcmap', 'src/client/pdfjs/cmaps/UniKS-UCS2-H.bcmap', 'src/client/pdfjs/cmaps/UniKS-UCS2-V.bcmap', 'src/client/pdfjs/cmaps/UniKS-UTF16-H.bcmap', 'src/client/pdfjs/cmaps/UniKS-UTF16-V.bcmap', 'src/client/pdfjs/cmaps/UniKS-UTF32-H.bcmap', 'src/client/pdfjs/cmaps/UniKS-UTF32-V.bcmap', 'src/client/pdfjs/cmaps/UniKS-UTF8-H.bcmap', 'src/client/pdfjs/cmaps/UniKS-UTF8-V.bcmap', 'src/client/pdfjs/cmaps/V.bcmap', 'src/client/pdfjs/cmaps/WP-Symbol.bcmap', 'src/client/pdfjs/LICENSE', 'src/client/pdfjs/pdf.mjs', 'src/client/pdfjs/pdf.worker.mjs', 'src/client/pdfjs/standard_fonts/FoxitDingbats.pfb', 'src/client/pdfjs/standard_fonts/FoxitFixed.pfb', 'src/client/pdfjs/standard_fonts/FoxitFixedBold.pfb', 'src/client/pdfjs/standard_fonts/FoxitFixedBoldItalic.pfb', 'src/client/pdfjs/standard_fonts/FoxitFixedItalic.pfb', 'src/client/pdfjs/standard_fonts/FoxitSerif.pfb', 'src/client/pdfjs/standard_fonts/FoxitSerifBold.pfb', 'src/client/pdfjs/standard_fonts/FoxitSerifBoldItalic.pfb', 'src/client/pdfjs/standard_fonts/FoxitSerifItalic.pfb', 'src/client/pdfjs/standard_fonts/FoxitSymbol.pfb', 'src/client/pdfjs/standard_fonts/LiberationSans-Bold.ttf', 'src/client/pdfjs/standard_fonts/LiberationSans-BoldItalic.ttf', 'src/client/pdfjs/standard_fonts/LiberationSans-Italic.ttf', 'src/client/pdfjs/standard_fonts/LiberationSans-Regular.ttf', 'src/client/pdfjs/standard_fonts/LICENSE_FOXIT', 'src/client/pdfjs/standard_fonts/LICENSE_LIBERATION', 'src/client/pdfjs/wasm/jbig2.wasm', 'src/client/pdfjs/wasm/LICENSE_JBIG2', 'src/client/pdfjs/wasm/LICENSE_OPENJPEG', 'src/client/pdfjs/wasm/LICENSE_PDFJS_JBIG2', 'src/client/pdfjs/wasm/LICENSE_PDFJS_OPENJPEG', 'src/client/pdfjs/wasm/LICENSE_PDFJS_QCMS', 'src/client/pdfjs/wasm/LICENSE_QCMS', 'src/client/pdfjs/wasm/openjpeg.wasm', 'src/client/pdfjs/wasm/openjpeg_nowasm_fallback.js', 'src/client/pdfjs/wasm/qcms_bg.wasm', 'browser-extension/manifest.json', 'browser-extension/options.html', 'browser-extension/options.js', 'browser-extension/popup.html', 'browser-extension/popup.js', 'browser-extension/style.css', 'src/host/capture-surface.js', 'src/client/capture.html', 'src/client/capture.js', 'src/client/capture.css', 'src/client/capture-sw.js', 'src/client/capture.webmanifest', 'src/client/capture-icon.svg', 'src/client/capture-icon-192.png', 'src/client/capture-icon-512.png', 'src/host/workbench-question.js', 'src/host/workbench-links.js', 'src/host/workbench-deliverables.js', 'src/client/workbench-theme.css', 'src/client/workbench-features.js', 'src/client/workbench-relations.js', 'src/host/workbench-files.js', 'src/host/workbench-trash.js', 'src/host/workbench-relation-index.js', 'src/host/parse-source-authority.js', 'src/host/versioning.js', 'src/host/retrieval.js', 'src/host/retrieval-api.js', 'src/host/retrieval-chunks.js', 'src/host/retrieval-worker.js', 'RETRIEVAL.md', 'src/host/retrieval-pool.js', 'src/host/managed-files.js', 'src/host/system-upgrades.js', 'src/host/knowledge-policy.js', 'skills/personal-knowledge-base/SKILL.md', 'src/host/citation-guard.js', 'browser-extension/background.js', 'browser-extension/icons/knowledge-base-128.png', 'browser-extension/icons/knowledge-base-16.png', 'browser-extension/icons/knowledge-base-32.png', 'browser-extension/icons/knowledge-base-48.png', 'PERFORMANCE.md', 'src/host/retrieval-cache.js', 'src/host/relation-name-lookup.js', 'EXISTING-FRAMEWORK-OPTIMIZATION.md', 'src/host/runtime-resources.js', 'src/host/storage-io.js', 'src/host/index-policy.js', 'src/host/index-policy-service.js', 'src/client/knowledge-ui.css', 'src/host/workbench-inbox.js', 'packages/kb-core/index.js', 'packages/kb-core/package.json', 'packages/kb-core/src/capture-surface.js', 'packages/kb-core/src/documents.js', 'packages/kb-core/src/embedded.js', 'packages/kb-core/src/flows.js', 'packages/kb-core/src/fsindex.js', 'packages/kb-core/src/import-service.js', 'packages/kb-core/src/importer.js', 'packages/kb-core/src/index-maintenance.js', 'packages/kb-core/src/index-policy-service.js', 'packages/kb-core/src/index-policy.js', 'packages/kb-core/src/kbcore.js', 'packages/kb-core/src/library-state.js', 'packages/kb-core/src/managed-files.js', 'packages/kb-core/src/map.js', 'packages/kb-core/src/parse-credentials.js', 'packages/kb-core/src/parse-discovery.js', 'packages/kb-core/src/parse-native.js', 'packages/kb-core/src/parse-presets.js', 'packages/kb-core/src/parsing.js', 'packages/kb-core/src/relation-name-lookup.js', 'packages/kb-core/src/retrieval-api.js', 'packages/kb-core/src/retrieval-cache.js', 'packages/kb-core/src/retrieval-chunks.js', 'packages/kb-core/src/retrieval-pool.js', 'packages/kb-core/src/retrieval-worker.js', 'packages/kb-core/src/retrieval.js', 'packages/kb-core/src/runtime-resources.js', 'packages/kb-core/src/storage-io.js', 'packages/kb-core/src/system-upgrades.js', 'packages/kb-core/src/workbench-backup.js', 'packages/kb-core/src/workbench-deliverables.js', 'packages/kb-core/src/workbench-files.js', 'packages/kb-core/src/workbench-inbox.js', 'packages/kb-core/src/workbench-links.js', 'packages/kb-core/src/workbench-question.js', 'packages/kb-core/src/workbench-relation-index.js', 'packages/kb-core/src/workbench-state.js', 'packages/kb-core/src/workbench-trash.js', 'packages/kb-core/src/workbench.js', 'packages/kb-contracts/index.js', 'packages/kb-contracts/package.json', 'packages/kb-contracts/schema.js', 'packages/kb-contracts/node.js', 'packages/kb-core/src/service-ownership.js', 'packages/kb-service/auth.js', 'packages/kb-service/build.js', 'packages/kb-service/client.js', 'packages/kb-service/host-adapter.js', 'packages/kb-service/desktop-host-links.js', 'packages/kb-service/index.js', 'packages/kb-service/io.js', 'packages/kb-service/launcher.js', 'packages/kb-service/main.js', 'packages/kb-service/migration.js', 'packages/kb-service/native.py', 'packages/kb-service/package.json', 'packages/kb-service/service.js', 'packages/kb-service/tool-definitions.json', 'packages/kb-service/cli.js', 'packages/kb-core/src/flow-workspace.js', 'packages/kb-core/src/inbox-flow.js', 'packages/kb-core/src/parse-source-authority.js', 'packages/kb-contracts/desktop.js', 'packages/kb-contracts/tools.js', 'packages/kb-service/clipper.js', 'packages/kb-service/desktop-files.js', 'packages/kb-service/dsh-broker.js', 'packages/kb-service/dsh-host.js', 'packages/kb-service/dsh-stream-relay.js', 'packages/kb-service/engines.js', 'packages/kb-service/extension.js', 'packages/kb-service/host-assets.js', 'packages/kb-service/inbox-host.js', 'packages/kb-service/inbox-jobs.js', 'packages/kb-service/legacy-ports.js', 'packages/kb-service/operations.js', 'packages/kb-service/runtime.js', 'packages/kb-service/tool-router.js', 'packages/kb-service/vector-profiles.js', 'src/host/command-description.js', 'src/host/todo-lifecycle.js', 'src/client/todo-lifecycle-ui.js', 'packages/kb-service/memory-channel.js', 'packages/kb-service/memory-sync.js', 'packages/kb-contracts/version-policy.js', 'packages/kb-service/host-updates.js', 'packages/kb-service/host-python.js', 'packages/kb-core/src/source-references.js', 'packages/kb-core/src/parse-job-storage.js', 'packages/kb-service/safe-update.js', 'tools/kb-transactional-update.py', 'packages/kb-service/legacy-handoff.js', 'packages/kb-service/handoff-api.js', 'packages/kb-core/src/library-framework.js', 'packages/kb-core/src/file-catalog.js', 'packages/kb-core/src/index-architecture.js', 'packages/kb-core/src/file-classification.js', 'packages/kb-core/src/association-index.js', 'packages/kb-service/compatibility.js', 'packages/kb-service/launch-lock.js', 'packages/kb-service/first-library-handoff.js', 'packages/kb-service/host-request-auth.js']
     const whole = crypto.createHash('sha256')
     for (const rel of list) {
       try {
@@ -424,10 +370,7 @@ let parsingService = null
    *      即 `agent_call(target=knowledge)` 真的创建并授权过的那个子代理；已被 revoke /
    *      委派结束 / 会话销毁 → 立刻失效。
    *   ③ **隔离后端就绪**：H1 profile 下 `getStatus().ready !== true` → 拒，且**不退回宿主执行**。
-   * 根级知识库会话由宿主/界面选择的预设核验（宿主持久元数据，与 H1 的
-   * agent/created 判据同款），无需子代理委派台账；仍要求活对象身份。
-   *
-   * 非 H1 profile：普通桌面模式核验活的知识库根会话或实时委派授权后放行，
+   * 非 H1 profile：普通桌面模式核验实时委派授权后放行，
    * 标注 isolation:none。`parse.allowWithoutIsolation:false` 可显式要求 H1。
    * H1 已安装但未就绪仍拒绝，不回退到普通桌面模式。
    *
@@ -490,11 +433,16 @@ let parsingService = null
     if (flowEngine !== null && flowEngineCwd === kbPath) return flowEngine
     const gcfg = config.gateway !== undefined && config.gateway !== null && typeof config.gateway === 'object' ? config.gateway : {}
     const dcfg = Object.assign({}, gcfg)
-    const preset = typeof gcfg.flowPreset === 'string' && gcfg.flowPreset !== '' ? gcfg.flowPreset : 'knowledge'
+    const preset = typeof gcfg.flowPreset === 'string' && gcfg.flowPreset !== '' ? gcfg.flowPreset : ''
     const brief = typeof gcfg.flowBrief === 'string' && gcfg.flowBrief !== ''
       ? gcfg.flowBrief
       : '按流程步骤逐条执行：只做本步，产出写清楚供后续步骤引用；不要调用其它子代理。'
-    // cwd 跟随**当前绑定**：换库后重建实例，流程步骤始终跑在该库目录里（不串库）
+    // Only create the separate execution workspace when a model step actually runs.
+    dcfg.resolveTarget = async target => {
+      const current = await core.status()
+      if (!current?.bound || !current.kbId || current.kbId !== st.kbId || current.kbPath !== kbPath) throw Error('知识库绑定已改变，未执行流程')
+      return { ...target, cwd: (await flowWorkspaceManager.ensure(kbPath)).workspacePath }
+    }
     dcfg.targets = [{ id: 'knowledge', preset: preset, cwd: kbPath, describe: '知识库管家（本插件自带，读取与改写个人知识库）', brief: brief, toolName: '' }]
     const inst = createGatewayDelegate(ctx, dcfg)
     flowEngine = createFlowEngine({
@@ -507,7 +455,7 @@ let parsingService = null
       parseStep: async (req) => kbRunParseStep(req),
     })
     flowEngineCwd = kbPath
-    log('info', `流程引擎就绪：stateDir=${stateDir} 委派目标=knowledge（cwd=${kbPath === '' ? '(未绑定→回退调用方 cwd)' : kbPath}）`)
+    log('info', `流程引擎就绪：stateDir=${stateDir} 委派目标=knowledge（cwd=${kbPath === '' ? '(未绑定，不执行模型步骤)' : kbPath}）`)
     return flowEngine
   }
 
@@ -515,11 +463,7 @@ let parsingService = null
   const parseToolDefs = () => {
     const tool = {
       name: 'kb_parse',
-      description:
-        '所有 Agent 默认共用的 OCR / ASR 通道。没有指定调用方式时必须使用本工具；只有用户本次明确指定外部工具或脚本才按该方式执行，例外不延续到其他任务。失败不得自动绕过或切换云端。用 sourcePath 提交当前会话工作目录内的文件，或先 action=source 获取十分钟有效且绑定会话的 sourceRef。知识库文件仍要求知识库访问授权；开放解析不授予知识库读写或配置权限。只用设置中当前默认服务，临时文件解析不会自动入库。'
-        + '会话提交及测试解析强制使用当前设置的默认 OCR/ASR 服务；设置优先于记忆。缺少 API 配置、凭据、额度、连接失败或部分失败时必须停止，说明当前服务及具体错误，询问用户修复配置还是切换服务；未经本次明确同意，不得改用本机模型、其他云端、脚本或 HTTP。用户需要切换时，请其在解析设置页选择后提交。test-parse 必须提供 kind。'
-        + 'action：providers（列出提供方与默认/策略）/ test-connection（只验地址或程序通不通）/ test-parse（真实小样本解析，与连接测试分开）/ submit / jobs / job / result（有界读取，可只取某几页或某几段）/ cancel / retry（解析失败重试；解析成功但落库失败只重试落库）/ land（把底稿按来源落成条目）。'
-        + '⚠️ 提供方的新增/修改/删除、程序与参数、凭据引用、外发策略都属**管理面**，只能由用户在「设置 → 个人知识库 → 解析」里改；模型调用这些动作会得到 ADMIN_ONLY。',
+      description: 'OCR/ASR 默认用 kb_parse，设置优先于记忆。submit/test-parse 指定 kind，服务跟随设置；工作目录用 sourcePath/sourceRef，库内 sourceRel 需授权。providers 查设置，job/result 查进度与底稿，land 才入库。配置缺失、额度不足或解析失败（含部分失败）须停止，说明服务和具体错误，询问修复还是切换。未经本次明确同意，禁止自动切换本机模型、其他云端、脚本或 HTTP。仅用户可改设置。',
       parameters: {
         type: 'object',
         additionalProperties: false,
@@ -626,7 +570,7 @@ let parsingService = null
             } else if (args?.sourceRef) authorizedSource = await parseSources.resolve(args.sourceRef, exec)
             if (!authorizedSource) {
               if (!knowledge) throw Object.assign(new Error(gate.detail || '知识库文件仍需知识库授权；普通文件请使用 sourcePath'), { code: gate.reason || 'KNOWLEDGE_DELEGATION_REQUIRED' })
-              await workbench.assertDisplay(sourceRel)
+              await workbench.assertModelPublic(sourceRel)
             }
           }
           if (['job', 'result', 'cancel', 'retry', 'land'].includes(action)) {
@@ -634,7 +578,7 @@ let parsingService = null
             if (!job || !owned(job)) return { ok: false, action, reason: 'JOB_DENIED', detail: '任务不存在或不属于当前会话' }
             await workbench.filterJobs([job]).then(rows => { if (!rows.length) throw Object.assign(new Error('任务来源不可见'), { code: 'PRIVATE_HIDDEN' }) })
           }
-          if (action === 'land' && !knowledge) return { ok: false, action, reason: 'KNOWLEDGE_DELEGATION_REQUIRED', detail: '入库需要单独的知识库写入授权，请委派知识库 Agent' }
+          if (action === 'land' && !knowledge) return { ok: false, action, reason: 'KNOWLEDGE_DELEGATION_REQUIRED', detail: '入库需要单独的知识库写入授权，请通过 knowledge_request 委派' }
           switch (action) {
             case 'requests': return { ...(await parsingService.listRequests({ limit: args?.limit, offset: args?.offset, kind: args?.kind, filter })), action }
             case 'providers':
@@ -706,7 +650,7 @@ let parsingService = null
   const flowToolDefs = () => {
     const flowTool = {
       name: 'kb_flow',
-      description: '自定义流程：把用户固化的固定步骤存成有版本的定义并执行。action=list 紧凑索引（id/名称/触发语/用途/启用/最近运行，不含步骤正文）/ get 取完整定义 / save 新建或更新（更新必须带 expectedRevision；不符返回 conflict 且**不改盘**）/ set-enabled 启用或停用 / run 立即运行（用 id 或一句能命中触发语的话；固定 kbId+flowRevision+params+runId，同一 runId 不重复执行；同一流程不允许并发）/ runs 运行记录 / cancel 取消（真中断，不是隐藏界面）/ archive 软删除（可恢复，运行记录保留）。执行通过已安装宿主的委派能力把每一步交给知识库子代理完成；成功才按 outputRules 落库，失败或取消绝不记为成功。',
+      description: 'list 浏览流程，get 查看定义，save 更新需 expectedRevision。仅在 kb_flow_resolve 唯一命中且用户明确要求执行时 run，按定义执行，不自编步骤。runs 查进度，cancel 取消，archive 归档。',
       parameters: {
         type: 'object',
         additionalProperties: false,
@@ -818,7 +762,7 @@ let parsingService = null
     }
     const resolveTool = {
       name: 'kb_flow_resolve',
-      description: '把一段用户原话拿去比对**已启用且未归档**流程的触发语，返回 hit（唯一命中，并说明命中的是哪条 trigger）/ ambiguous（多个流程都命中，列出候选让用户选）/ miss（没有命中）。同时标出"像是提及而不是命令"的情况（否定句、假设句、文档引用式措辞），那种情况不要直接运行，先问用户。',
+      description: '用用户整句匹配已启用流程。唯一命中且确为指令才运行；歧义先问，提及、假设或否定不执行。',
       parameters: {
         type: 'object',
         additionalProperties: false,
@@ -878,24 +822,26 @@ let parsingService = null
   function toolDefs() {
     return [
       ...[
-        ['kb_inbox', '列出待整理归档的原件（包含排除索引分区中的待整理资料），不经过搜索索引。action=list 可分页。完成一份归档后 action=complete，提供原件 path 和归档笔记 entryPath；笔记必须有 source 指向原件。使用 kb_record action=create 并填写 source，系统自动继承排除状态和目标分区；不得自行取消用户的排除规则。', { action: { type: 'string', enum: ['list','complete'] }, path: { type: 'string' }, entryPath: { type: 'string' }, offset: { type: 'integer' }, limit: { type: 'integer' } }, ['action'], 'inbox.'],
-        ['kb_question_search', '用户消息含 @[基于知识库回答…](dsh-kb:UUID) 时，UUID 即 questionId，请先用本工具检索后再作答，不要把引用参数当作答案。支持前缀 标签:讲义、分类:学习与课程、学科:数学、关联:"相对路径"，多个条件以空格分隔。单查范围返回目录，用 nextOffset 续查；空格后追加关键词检索范围内正文。按知识库引用检索，最多返回五条摘要；来源含可直接复制的 citation 字段，引用时照抄；先将今天/昨天换成实际日期。证据足够不重复搜索或机械读取；缺少条件或存在冲突才补查，必要的多轮取证仍允许。若返回 retrievalDisclosure，最终回答末尾应列出其中的真实检索过程，多次调用合并展示。必要时用 kb_question_read 补齐原文，回答前用 kb_validate_citations 做一次证据审查和引用校验；仅有具体缺口、冲突或无效引用时再处理。', { questionId: { type: 'string' }, query: { type: 'string' }, offset:{type:'integer',minimum:0} }, ['questionId','query'], 'question.search'],
-        ['kb_question_read', '读取本次知识库检索来源的指定行附近内容（最多6000字符）；引用时照抄 source.citation 字段。', { questionId: { type: 'string' }, sourceId: { type: 'string' }, line: { type: 'number' } }, ['questionId','sourceId'], 'question.read'],
+        ['kb_inbox', '普通会话用 knowledge_request 委派。授权后 list 分页，read 按 path、offset 读取原件；kb_record 创建笔记保留 source，成功后用 path 和 entryPath 调 complete，保留原件和排除规则。', { action: { type: 'string', enum: ['list','read','complete'] }, path: { type: 'string' }, entryPath: { type: 'string' }, offset: { type: 'integer' }, limit: { type: 'integer' } }, ['action'], 'inbox.'],
+        ['kb_question_search', 'dsh-kb:UUID 的 UUID 即 questionId，仅在本次授权范围内检索。范围前缀同 kb_search。照抄 citation；有缺口才用 kb_question_read 补查，回答前用 kb_validate_citations 校验。', { questionId: { type: 'string' }, query: { type: 'string' }, offset:{type:'integer',minimum:0} }, ['questionId','query'], 'question.search'],
+        ['kb_question_read', '按本次问答的 sourceId 读取指定行附近原文，引用照抄 source.citation。', { questionId: { type: 'string' }, sourceId: { type: 'string' }, line: { type: 'number' } }, ['questionId','sourceId'], 'question.read'],
         ['kb_relation_review', '读取用户主动发起的链接修复讨论，或提交候选建议；只提建议，不修改原文件。', { requestId: { type: 'string' }, path: { type: 'string' }, action: { type: 'string', enum: ['inspect','read','propose'] }, proposals: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, target: { type: 'string' }, reason: { type: 'string' } }, required: ['id','target','reason'], additionalProperties: false } } }, ['requestId','action'], 'links.ai.'],
-        ['kb_deliverable', '准备或复用当前知识库下的任务成品目录，或登记生成的文件和检索正文。task 是任务成品下的单层目录名，系列成品复用系列名（如 信息报），不必按期号或日期拆目录；单期标题填 title。prepare/register 使用相同 task；path 必须是库内相对路径（如 任务成品/信息报/028.pdf），不能填绝对路径或仅文件名。默认隐私；来源含隐私时不能登记为公开。', { action: { type: 'string', enum: ['prepare','register'] }, task: { type: 'string' }, path: { type: 'string' }, text: { type: 'string' }, description: { type: 'string' }, title: { type: 'string' }, private: { type: 'boolean' }, sources: { type: 'array', items: { type: 'string' } } }, ['action','task'], 'deliverables.'],
+        ['kb_deliverable', '普通会话用 knowledge_request 委派。授权后 prepare 准备目录，register 用相同 task 和库内相对路径登记。系列复用 task，单期用 title。默认私密，私密来源不得公开。', { action: { type: 'string', enum: ['prepare','register'] }, task: { type: 'string' }, path: { type: 'string' }, text: { type: 'string' }, description: { type: 'string' }, title: { type: 'string' }, private: { type: 'boolean' }, sources: { type: 'array', items: { type: 'string' } } }, ['action','task'], 'deliverables.'],
       ].map(([name, description, properties, required, operation]) => ({ name, description, parameters: { type: 'object', additionalProperties: false, properties, required }, output: { schema: { type: 'object', additionalProperties: true, properties: { ok: { type: 'boolean' } }, required: ['ok'] }, render: (_a, value) => text(JSON.stringify(forSearchModel(name,value))) }, isConcurrencySafe: () => !name.includes('deliverable'),
         async execute(args, exec) {
           try {
             const agent = exec?.agent
             if (!agent || ctx.get('agents')?.get(agent.id) !== agent) return { ok: false, reason: 'CALLER_UNVERIFIED' }
-            if (name === 'kb_deliverable' || name === 'kb_inbox') { const header=agent.session?.header || {}; if (!isLiveKnowledgeGrant(agent,ctx.get('agents')) && !(header.agentPreset==='knowledge' && header.origin!=='subagent' && !header.parentSession)) return {ok:false,reason:'KNOWLEDGE_DELEGATION_REQUIRED',error:'此操作需要知识库授权会话'} }
+            if ((name === 'kb_deliverable' || name === 'kb_inbox') && !kbParseCaller(exec).ok) {
+              return {ok:false,reason:'KNOWLEDGE_DELEGATION_REQUIRED',error:'请用 knowledge_request 委派本项任务'}
+            }
             const b = await workbench.binding()
-            return await workbench.dispatch({ ...args,signal:exec?.signal, expectedKbId: b.st.kbId, op: operation.endsWith('.') ? operation + args.action : operation }, agent.id)
+            return await workbench.dispatch({ ...args,modelInbox:name==='kb_inbox',signal:exec?.signal, expectedKbId: b.st.kbId, op: operation.endsWith('.') ? operation + args.action : operation }, agent.id)
           } catch (e) { return { ok: false, reason: e.code || 'WORKBENCH_ERROR', error: e.code ? e.message : '知识库工具执行失败' } }
         } })),
       {
         name: 'kb_validate_citations',
-        description: '校验本次 @知识库提问中的可点击 [S编号](<来源链接>) 引用，检查来源、版本、行号和隐私权限；没有 Markdown 链接或未用尖括号包裹的链接均视为无效。回答前审查关键条件覆盖与冲突，可用 review 报告。missingCitations=true 或引用无效时先补齐真实来源并重新校验，不能无引用作知识库事实回答；ready 时保留草稿引用直接回答，supplement-needed 时针对缺口补查。新版协议只返回校验和检索说明；需要完整答案可设 returnAnswer=true。最终回答必须保留 valid[].citations 的可点击来源链接，遵循 nextAction；按 retrievalDisclosure.footer 追加说明，关闭时不追加，流程说明不能代替来源。',
+        description: '回答 @知识库提问前校验草稿中的 [S编号](<来源链接>)，审查证据缺口和冲突。按 nextAction 补查或修正后重验，不能无来源断言。保留有效引用，有 retrievalDisclosure.footer 时追加。',
         parameters: { type: 'object', additionalProperties: false, required: ['questionId', 'answer'], properties: { questionId: { type: 'string' }, answer: { type: 'string' },returnAnswer:{type:'boolean'},review:{type:'object',additionalProperties:false,required:['coverage','gaps','conflicts'],properties:{coverage:{type:'string',enum:['sufficient','insufficient','uncertain']},gaps:{type:'array',items:{type:'string'}},conflicts:{type:'array',items:{type:'string'}}}} } },
         output: { schema: { type: 'object', additionalProperties: true, properties: { ok: { type: 'boolean' } }, required: ['ok'] }, render: (_a, v) => text(JSON.stringify(v)) },
         isConcurrencySafe: () => true,
@@ -903,13 +849,12 @@ let parsingService = null
       },
       {
         name: 'kb_status',
-        description: '查看知识库状态：绑定路径、初始化与健康状态（healthy/healthReason）、条目数、配置状态与 revision、状态目录。配置损坏时会明确报 degraded 并给恢复入口。只读。',
+        description: '查看绑定、初始化、健康状态与条目数。只读。',
         parameters: { type: 'object', additionalProperties: false, properties: {} },
         output: {
           schema: { type: 'object', additionalProperties: true, properties: { kbPath: { type: 'string' }, healthy: { type: 'boolean' } }, required: ['kbPath', 'healthy'] },
           render(_a, v) {
-            const build = v.build && v.build.buildId ? `\n  构建=${v.build.version}/${v.build.buildId}（stateDir 来源=${v.build.stateDirSource ?? '-'}）` : ''
-            return text(`状态：${v.kbPath}\n  初始化=${v.initialized} 健康=${v.healthy}(${v.healthReason})\n  条目=${v.counts?.entries} 索引=${v.counts?.indexState}\n  配置=${v.config?.state}(ok=${v.config?.ok}) revision=${v.config?.revision}\n  状态目录=${v.stateDir}${build}` + (v.healthDetail ? `\n  说明：${v.healthDetail}` : '') + (v.config?.recovery ? `\n  恢复：${v.config.recovery}` : ''))
+            return text(JSON.stringify(forSearchModel('kb_status',v)))
           },
         },
         isConcurrencySafe: () => true,
@@ -967,14 +912,13 @@ let parsingService = null
       },
       {
         name: 'kb_record',
-        description:
-          '写入或更新一条知识条目。create 返回 entryId 与 revision；**update 必须带 entryId 与非空 expectedRevision**（不带直接拒绝），版本不符返回 conflict 且不改文件；写前自动备份。',
+        description: '仅按明确要求保存。create 提供 title、content，默认知识；私密资料请在工作台处理。update 用 kb_search 的 entryId 和 revision（填入 expectedRevision），冲突就停。',
         parameters: {
           type: 'object',
           additionalProperties: false,
           properties: {
             action: { type: 'string', description: 'create 或 update' },
-            kind: { type: 'string', description: '知识 / 项目 / 人物 / 素材 / 画像（create 必填）' },
+            kind: { type: 'string', description: '知识（默认） / 项目 / 素材；私密资料请在工作台处理' },
             title: { type: 'string' },
             content: { type: 'string', description: '正文（Markdown）' },
             tags: { type: 'array', items: { type: 'string' } },
@@ -998,20 +942,7 @@ let parsingService = null
         isConcurrencySafe: () => false,
         async execute(args) {
           const action = String(args.action ?? '').toLowerCase()
-          // D：工具层就卡住，不让"省略版本"走到 core
-          if (action === 'update' && (typeof args.expectedRevision !== 'string' || args.expectedRevision.trim() === '')) {
-            return { ok: false, reason: 'revision-required', detail: 'update 必须在参数里带非空 expectedRevision（先用 kb_search 取当前 revision）' }
-          }
-          let result
-          if (action === 'create') {
-            if (!args.title || !args.content) return { ok: false, reason: 'missing-fields', detail: 'create 需要 title 与 content' }
-            result = await core.createEntry(args)
-          } else if (action === 'update') {
-            if (!args.entryId) return { ok: false, reason: 'entry-required', detail: 'update 需要 entryId' }
-            result = await core.updateEntry(args)
-          } else {
-            return { ok: false, reason: 'bad-action', detail: 'action 只支持 create / update' }
-          }
+          const result = await workbench.recordFromModel({...args,action})
           evidence.layers.L3_operation['kb_record_' + action] = { at: new Date().toISOString(), ok: result.ok, reason: result.reason ?? null, conflict: result.conflict ?? false }
           await flushEvidence()
           // R4：写成功后消费一次恢复记录（第二个固定触发点；启动时还有一个）。忙时跳过、下次补。
@@ -1028,7 +959,7 @@ let parsingService = null
       },
       {
         name: 'kb_search',
-        description: '检索知识库：索引层（标题/标签/类型）+ 正文全文。支持前缀 标签:讲义、分类:学习与课程、学科:数学、关联:"相对路径"，多个条件以空格分隔。单查范围返回目录，用 nextOffset 续查；空格后追加关键词检索范围内正文。无命中时明确说"未找到"并给检索覆盖范围。',
+        description: '检索当前库，隐私分区跟随「展示隐私内容」。可组合 标签:讲义 分类:学习与课程 学科:数学 关联:"相对路径"，追加关键词查正文；仅范围列目录，用 nextOffset 翻页。按来源与行号回答，区分推断，未找到要说明。',
         parameters: {
           type: 'object',
           additionalProperties: false,
@@ -1040,7 +971,7 @@ let parsingService = null
           render(_a, v) {
             if (!v.ok) return text(`检索失败：${v.reason ?? '-'}`)
             if (v.hits.length === 0) return text(v.coverageNote+(v.retrievalDisclosure?'\n\n'+v.retrievalDisclosure.footer:''))
-            const lines = v.hits.map((h, i) => `${i + 1}. ${h.title} — ${h.path}  (rev ${h.revision ?? '-'})\n   ${h.snippet}`)
+            const lines = v.hits.map((h, i) => `${i + 1}. ${h.title} — ${h.path}  (line ${h.line ?? '-'}, entryId=${h.entryId ?? '-'}, revision=${h.revision ?? '-'})\n   ${h.snippet}`)
             return text(`本页 ${v.hits.length} 条（mode=${v.mode}，${v.totalIsCandidateCount?'候选':'共'} ${v.total}${v.more?'，下一页 offset='+v.nextOffset:''}）：\n${lines.join('\n')}\n\n${v.coverageNote}${v.retrievalDisclosure?'\n\n'+v.retrievalDisclosure.footer:''}`)
           },
         },
@@ -1253,6 +1184,11 @@ let parsingService = null
     // 流程工具与既有 7 个工具走**同一条**注册路径（失败项同样单列，不静默丢）
     const defs = toolDefs().concat(flowToolDefs()).concat(parseToolDefs())
     for (const entry of defs) {
+      const execute = entry.execute
+      entry.execute = function (input, exec) {
+        if (isReadOnlyKnowledgeAgent(exec?.agent) && toolWrites(entry.name,input??{})) throw Error('只读委派不得写入知识库')
+        return execute.call(this, input, exec)
+      }
       evidence.registration.attempted.push(entry.name)
       try {
         ctx.effect(() => tools.register(entry), 'kb-core: ' + entry.name)
@@ -1269,42 +1205,6 @@ let parsingService = null
       }
     }
 
-    // ── 轻量入口规则：让**任何** Agent 知道"本机有自定义流程、先查再跑" ─────────────
-    // 只写入口与边界，**不写流程正文**（正文按需求不塞进常驻提示词）。
-    // 注册在 contexts 层（systemPrompt.context），不是 sections；顺序 600 排在工具清单之后。
-    try {
-      const sp = ctx.get('systemPrompt')
-      if (sp !== undefined && sp !== null && typeof sp.context === 'function') {
-        ctx.effect(() => {
-          const dispose = sp.context({
-            name: 'kb:flows',
-            order: 600,
-            interpolate: false,
-            text: [
-              'OCR / ASR 默认统一走 kb_parse，所有 Agent 可解析当前工作目录内的获准文件；用 sourcePath 或 sourceRef，任务和结果返回原会话。个人知识库仍需单独授权。',
-              'OCR / ASR 服务选择以当前设置为准，优先于所有记忆中的服务偏好或旧脚本。未指定方法时不走脚本、HTTP 或其他解析工具；仅用户本次明确指定外部方式才执行该次例外，例外不延续。默认服务缺少 API 配置、凭据、额度、连接失败或部分失败时，停止并说明服务与具体原因，询问用户修复配置还是切换；未经本次明确同意，禁止自动切换本机模型、其他云端或绕过工具。',
-              '本机知识库提供「自定义流程」：用户把一串固定步骤固化后，说流程名或触发语即可运行。',
-              '用户请求运行流程时先用 kb_flow_resolve(text) 判断命中/歧义/未命中；唯一命中才 kb_flow(action="run")，歧义先让用户选。仅需浏览流程列表时调用 kb_flow(action="list")，不机械先列后查。',
-              '不要凭流程名自己编造步骤，也不要不查就跑——步骤只来自定义本身。',
-              '普通提及、否定句（如"今天不用发每周信息"）、假设句不是运行命令；停用或已删除的流程不会被命中。',
-              '新建或修改流程用 kb_flow(action="save")（更新必须带 expectedRevision）；运行中可用 runs 看进度、cancel 取消。',
-            ].join('\n'),
-          })
-          return () => {
-            try {
-              if (typeof dispose === 'function') dispose()
-            } catch (error) {
-              console.error('[kb-core] 撤销流程入口提示失败：' + String(error))
-            }
-          }
-        }, 'kb-core: flow hint')
-        log('info', '已注册流程入口提示：systemPrompt.context kb:flows（order=600，5 行）')
-      } else {
-        log('warn', '宿主未提供 systemPrompt.context：流程入口提示未注册（工具与界面不受影响）')
-      }
-    } catch (error) {
-      log('warn', '流程入口提示注册失败（不影响工具）：' + String((error && error.message) ?? error))
-    }
     probeServices()
     await flushEvidence()
     // B：ready 只说真实情况
@@ -1338,12 +1238,12 @@ let parsingService = null
         if (target.id !== 'knowledge') return target
         const st = await core.status()
         if (!st?.bound || !st.kbId || !st.kbPath) throw new Error('知识库未绑定或未初始化，拒绝回退到调用方目录')
-        return { ...target, preset: 'knowledge', cwd: st.kbPath }
+        return { ...target, cwd: (await flowWorkspaceManager.ensure(st.kbPath)).workspacePath }
       }
       if (!Array.isArray(gcfg.targets) || gcfg.targets.length === 0) {
         gcfg.targets = [{
           id: 'knowledge',
-          preset: 'knowledge',
+          preset: '',
           cwd: kbPathResolved,
           describe: '知识库管家（本插件自带，读取与改写个人知识库）',
           toolName: 'knowledge_request',

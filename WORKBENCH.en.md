@@ -1,6 +1,6 @@
-> **Plugin 3.3.0:** automatic index upgrades, scoped search, related files and separate embedding key saves. See [release notes](RELEASE.en.md).
+> **[Plugin 3.4.0](docs/releases/plugin-3.4.0.en.md)** lets regular DSH chats search and save notes without a dedicated preset. Profiles are retrieved on demand, never preloaded. **If private display is already on, ordinary searches can now send matching private excerpts to the current model.**
 
-> Release / 当前发布：plugin **3.3.0**, client **2.0.3**. [Release notes](docs/releases/plugin-3.3.0.en.md).
+> Release / 当前发布：plugin **3.4.0**, client **2.0.3**. [Release notes](docs/releases/plugin-3.4.0.en.md).
 
 # Unified installation and usage
 
@@ -17,7 +17,7 @@ Choose the client for a standalone file workspace, or the plugin for tools and m
 | Develop or package either product | [Development](DEVELOPMENT.en.md) |
 | Understand library sharing and offline limits | [Architecture](ARCHITECTURE.en.md) |
 
-Release source and delivery versions are client 2.0.3 and plugin 3.3.0. Product manifests identify the matching GitHub Release assets. Client update checks and verified downloads are available; automatic in-place installation and activation remain unfinished. Removing a library registration does not delete its original files; application uninstall and document deletion are different operations.
+The published versions are client 2.0.3 and plugin 3.4.0. The client installer is unchanged. Product manifests identify the matching GitHub Release assets. Client update checks and verified downloads are available; automatic in-place installation and activation remain unfinished. Removing a library registration does not delete its original files; application uninstall and document deletion are different operations.
 
 ## Plugin usage and historical instructions
 
@@ -85,9 +85,9 @@ The following sections record usage and boundaries established during the `2.0.1
 
 The first load shows **Release notes → Required settings → Confirm**. The setup flow uses the `knowledge-workbench-v1` identifier and stores completion in the host. Installing after skipping releases still triggers it; completing it once during a preview-to-stable upgrade does not trigger it again. The dialog lease is 45 seconds and renews every 15 seconds. Closing, pressing Esc, disconnecting, or a failed save does not mark it complete. The guide can be opened from the Knowledge Base tab or plugin settings.
 
-Privacy display is off by default. Its setting is saved per profile and library and applies to connected clients for that profile. When enabled, private content appears in the directory, search, reader, and relationship view. When disabled, the server filters it, and the client clears old results through the event stream. Private directories and derived content retain their privacy markings.
+Privacy display is off by default. Its setting is saved per profile and library and applies to connected clients for that profile. When enabled, private content appears in the directory, search, reader, and relationship view. Ordinary `kb_search` requests can also return matching private excerpts to the current model. When disabled, the server filters it, and the client clears old results through the event stream. Private directories and derived content retain their privacy markings.
 
-**Allow private material in knowledge questions** is off by default and requires privacy display to be enabled first. Each question can still use a scope that excludes private material. If enabled, retrieved excerpts are sent to the currently selected model. Switching the setting off does not remove existing chat history.
+**Allow private material in knowledge questions** applies only to `@` references. It is off by default and requires privacy display to be enabled first. Each question can still use a scope that excludes private material. If enabled, retrieved excerpts are sent to the currently selected model. Switching the setting off does not remove existing chat history.
 
 ## Browsing and knowledge relationships
 

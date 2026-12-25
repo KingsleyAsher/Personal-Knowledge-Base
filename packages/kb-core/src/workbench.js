@@ -476,9 +476,10 @@ export function createWorkbench({ stateDir, getCore, getParsing = () => null, ge
     const filter=Object.values(b.sources||{}).some(s=>s.mode==='attach')?null:selection
     const refs = await sourceReferences(b.root, snap.indexed.values(), b.core._internal.parseFrontmatter, b.st.kbId, matcher(b))
     const aliases = new Map()
-    for (const [entry, source] of refs) if (visible(b, entry, filter?.question, filter?.includePrivate) && indexable(b, entry)) aliases.set(source, [...(aliases.get(source) || []), snap.indexed.get(entry)])
-    const selected = f => !filter || (visible(b, f.path, filter.question, filter.includePrivate) && (!filter.paths || filter.paths.has(f.path)) &&
-      (matchesSearchPath(f.path, filter) || aliases.get(f.path)?.some(e => matchesSearchPath(e.path, filter))))
+    for (const [entry, source] of refs) if ((!selection || visible(b, entry, selection.question, selection.includePrivate)) && indexable(b, entry)) aliases.set(source, [...(aliases.get(source) || []), snap.indexed.get(entry)])
+    const selected = f => (!selection || visible(b, f.path, selection.question, selection.includePrivate)) &&
+      (!filter || ((!filter.paths || filter.paths.has(f.path)) &&
+      (matchesSearchPath(f.path, filter) || aliases.get(f.path)?.some(e => matchesSearchPath(e.path, filter)))))
     const textType = SOURCE_TEXT
     const excluded = b.conf.excludeFromSearch || []
     const manual = new Set((b.fileCatalog?.files || []).filter(r=>r.manual).map(r=>r.path))
@@ -669,7 +670,9 @@ export function createWorkbench({ stateDir, getCore, getParsing = () => null, ge
       if (caller) throw fail('ADMIN_ONLY', '排除索引规则只能由用户在界面修改')
       return policyService.set(b, args)
     }
-    if (args.op === 'inbox.list') return { ok: true, ...await capture(b, { ...args, op: 'capture.inbox-files' }) }
+    if (args.op === 'inbox.list' || args.op === 'inbox.read') {
+      return {ok:true,...await capture(b,{...args,op:'capture.inbox-files',readPending:args.op==='inbox.read'})}
+    }
     if (args.op === 'inbox.complete') {
       const result = await capture(b, { ...args, op: 'capture.complete', expectedRevision: (await userData(b)).revision })
       let indexSync
@@ -866,13 +869,27 @@ export function createWorkbench({ stateDir, getCore, getParsing = () => null, ge
         const normal = normalPath(file)
         return fileRole(normal) !== 'document' || /^(readme\.md|知识库清单\.md)$/i.test(path.posix.basename(normal))
       }
-      const files = snap.files.filter(f => !archivedOriginal(f.path) && !systemInboxFile(f.path) && visible(b, f.path) && !['done','ignored'].includes(captures.get(f.path)?.status) && groupFor(policy, f.path)?.pending !== false)
+      const files = snap.files.filter(f => !archivedOriginal(f.path) && !systemInboxFile(f.path) && visible(b, f.path) && (!args.modelInbox || !isPrivate(b,f.path)) && !['done','ignored'].includes(captures.get(f.path)?.status) && groupFor(policy, f.path)?.pending !== false)
         .sort((a, z) => z.mtimeMs - a.mtimeMs).map(f => ({ path: f.path, title: captures.get(f.path)?.title || path.posix.basename(f.path), bytes: f.bytes, status: captures.get(f.path)?.status || 'pending', excludedFromIndex: policyExcluded(policy, f.path, false), policyState: groupFor(policy, f.path)?.state }))
+      // A delegated worker runs outside the library. Give it a bounded excerpt
+      // only after checking membership in the current pending-file list.
+      if (args.readPending) {
+        const file = relativePath(args.path)
+        if (!files.some(f => f.path === file) || isPrivate(b,file)) throw fail('NOT_FOUND','不在可读取的待整理清单中')
+        const content = await previewText(b,file)
+        if (!content) throw fail('PARSE_REQUIRED','此原件需要通过 kb_parse 解析')
+        const text = redactReferences(b,file,content.text,false)
+        const start = Number.isSafeInteger(args.offset) ? Math.max(0,args.offset) : 0
+        const end = start + 6000
+        return {path:file,text:text.slice(start,end),nextOffset:end < text.length ? end : null,truncated:content.truncated}
+      }
+      if (args.modelInbox) return slicePage(files,args)
       return { ...slicePage(files, args), coverage: snap.coverage, truncated: snap.truncated }
     }
     if (args.op === 'capture.complete') return mutate(b, args, async data => {
       const source = resolveAssetPath(b.root, relativePath(args.path)), entryPath = resolveAssetPath(b.root, relativePath(args.entryPath))
       assertVisible(b, source); assertVisible(b, entryPath)
+      if (args.modelInbox && (isPrivate(b,source) || isPrivate(b,entryPath))) throw fail('PRIVATE_HIDDEN','私密资料请在工作台处理')
       const text = await textOf(b, entryPath, Number.MAX_SAFE_INTEGER), meta = b.core._internal.parseFrontmatter(text.text).data
       const provenance = Array.isArray(meta.source) ? meta.source : [meta.source]
       if (!(b.fileCatalog && entryPath===source) && !provenance.some(p => typeof p === 'string' && resolveAssetPath(b.root, p) === source)) throw fail('SOURCE_MISMATCH', '归档产物必须明确记录该原件的 source')
@@ -1127,13 +1144,42 @@ export function createWorkbench({ stateDir, getCore, getParsing = () => null, ge
     return { saved: Boolean(result.capture), duplicate: Boolean(result.duplicate), requiresConfirmation: result.requiresConfirmation === true }
   }
   const documents = createDocumentService({ binding, versionOf, assertVisible, authorize: authorizeDocument, notify, invalidate: () => { cache=null;scanEpoch++;retrieval.invalidate({preserveSources:true});questions.clear();questionService.clear() } })
-  return { documents, libraryState, dispatch, binding, versionOf, profile, preferences, runAutomatic, runIndexUpgrade, activeTasks, invalidate: () => { cache = null;scanEpoch++; retrieval.invalidate({preserveSources:true}) }, backups,
+  // Model writes never inherit the UI's private-display toggle. Pass a host-only
+  // predicate to the writer so it checks the actual resolved path under lock.
+  async function recordFromModel(input) {
+    const {action, title, content, kind = '知识', entryId, expectedRevision, patch} = input
+    const nonempty = value => typeof value === 'string' && value.trim() !== ''
+    if (action !== 'create' && action !== 'update') return {ok:false,reason:'bad-action'}
+    if (action === 'create' && (!nonempty(title) || !nonempty(content))) return {ok:false,reason:'missing-fields',detail:'create 需要标题和正文'}
+    if (action === 'update' && !nonempty(entryId)) return {ok:false,reason:'entry-required'}
+    if (action === 'update' && !nonempty(expectedRevision)) return {ok:false,reason:'revision-required',detail:'请先用 kb_search 取当前 revision'}
+    if (action === 'update' && content !== undefined && !nonempty(content)) return {ok:false,reason:'empty-content'}
+    if (!['知识','项目','素材'].includes(kind) || ['人物','画像'].includes(patch?.type)) return {ok:false,reason:'private-or-invalid-kind',detail:'人物和画像请在工作台处理'}
+    const b = await binding()
+    const allowRecordPath = file => {
+      if (typeof file !== 'string') return false
+      try {
+        const rel = relativePath(file)
+        return !rel.split('/').some(s => s.startsWith('.') || s === 'node_modules') && !isPrivate(b,rel)
+      } catch { return false }
+    }
+    const args = {...input,kind,allowRecordPath,expectedBinding:{kbPath:b.st.kbPath,kbId:b.st.kbId,revision:b.conf.revision}}
+    const result = await (action === 'create' ? b.core.createEntry(args) : b.core.updateEntry(args))
+    if (result.ok) notify({type:'files-changed',kbId:b.st.kbId,paths:[result.path]})
+    return result
+  }
+  return { documents, libraryState, dispatch, binding, recordFromModel, versionOf, profile, preferences, runAutomatic, runIndexUpgrade, activeTasks, invalidate: () => { cache = null;scanEpoch++; retrieval.invalidate({preserveSources:true}) }, backups,
     retrieval, resources, runtimeStats: () => ({ resources: resources.stats(), sourceReads: sourceReader.stats() }),
     invalidateBrowse: () => { cache = null; scanEpoch++ },
     dispose: () => {retrieval.dispose();resources.dispose();retrievalText.clear();metadataText.clear();cache=null},
     displayPolicy: async () => { const b = await binding(); return { privateDirs: b.preferences.showPrivate ? [] : b.privateDirs, revision: b.preferencesRevision } },
     notify,
     filterJobs: async jobs => { const b = await binding(); return jobs.filter(j => j.source?.external || visible(b, j.source?.relPath ?? '')) },
+    assertModelPublic: async rel => {
+      const b = await binding(), file = relativePath(rel)
+      assertVisible(b,file)
+      if (isPrivate(b,file)) throw fail('PRIVATE_HIDDEN','私密资料请在工作台处理')
+    },
     assertDisplay: async rel => { const b = await binding(); assertVisible(b, rel) },
     clipper, subscribe: listener => { subscribers.add(listener); return () => subscribers.delete(listener) } }
 }

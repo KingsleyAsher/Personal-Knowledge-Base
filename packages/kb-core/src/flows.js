@@ -582,7 +582,7 @@ export function createFlowEngine(opts) {
     const resolved = resolveParams(flow, input.params)
     if (!resolved.ok) return fail('missing-param', '缺少必填参数：' + resolved.missing.join('、'))
     const route = Object.fromEntries(['provider', 'model', 'reasoningEffort'].filter(key => str(execution?.[key])).map(key => [key, str(execution[key])]))
-    // The knowledge Agent and plugin own the operating rules. This button only
+    // The plugin owns the operating rules. This button only
     // supplies the user's task, without the generic custom-flow prompt wrapper.
     if (flow.builtin) return { ok: true, kbId: b.kbId, kbPath: b.kbPath, cwd: b.kbPath, flowId: flow.id, flowRevision: flow.revision, execution: route, requiredReasoningEffort: 'high', prompt: flow.steps[0].instruction }
     const rules = flow.outputRules

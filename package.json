@@ -1,7 +1,7 @@
 {
   "name": "@kingsleyasher/dsh-knowledge-base",
-  "version": "3.3.0",
-  "description": "个人知识库：全文与向量融合检索、标签与分类范围检索、文件关联、索引自动升级、快速收集与引用问答。",
+  "version": "3.4.0",
+  "description": "个人知识库：普通会话按需检索与记录，无需专用预设。支持全文与向量检索、关联资料、收件箱整理和引用问答。",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/KingsleyAsher/Personal-Knowledge-Base.git"
@@ -30,7 +30,6 @@
     "WORKBENCH.md",
     "BETA4.md",
     "browser-extension",
-    "presets",
     "skills",
     "tools/kb-pdf-pages.py",
     "tools/kb-local-model.py",
@@ -66,8 +65,7 @@
   "dsh": {
     "bundle": {
       "patch": [
-        "./cordis.patch.yml",
-        "./presets/01-knowledge-agent.patch.yml"
+        "./cordis.patch.yml"
       ]
     },
     "client": {

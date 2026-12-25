@@ -29,22 +29,54 @@ test('DSH 0.3 model catalog and native file actions fall back to modelController
   assert.deepEqual(opened, [{ path: 'synthetic.md', action: 'reveal' }])
 })
 
-test('knowledge preset no longer references the removed list-agents subpath or backgroundMode', async () => {
-  const preset = await readFile(new URL('../presets/01-knowledge-agent.patch.yml', import.meta.url), 'utf8')
-  assert.ok(!preset.includes('@deepseek-ai/dsh-tool-subagent-control/list-agents'))
-  assert.ok(!/\bbackgroundMode:/.test(preset))
-  assert.ok(preset.includes("name: '@deepseek-ai/dsh-tool-subagent-control'"))
-  assert.ok(preset.includes('modelSelection: true'))
+test('desktop default and legacy knowledge requests create ordinary DSH sessions', async () => {
+  const calls = []
+  const controller = {create: async arg => { calls.push(arg); return {sessionId:arg.sessionId} },prompt(){},follow(){}}
+  const ctx = {get:name=>name==='sessionController'?controller:undefined, inject(){}}
+  const port = createDshHostPort({ctx,workspace:{workspaceId:'main'},libraryRoot:'synthetic-root',send:async()=>{}})
+  for (const preset of ['@host-default','knowledge','custom']) await port.handle('dsh.createSession',{preset},preset)
+  assert.deepEqual(calls.map(c=>c.agentPreset),[undefined,undefined,'custom'])
 })
 
-test('knowledge preset drops DSH 0.4 removed workflow and ralph packages and flattens delegation tools', async () => {
-  const preset = await readFile(new URL('../presets/01-knowledge-agent.patch.yml', import.meta.url), 'utf8')
-  for (const removed of ['dsh-workflow-ptc', 'dsh-tool-workflow', 'dsh-tool-ralph', 'dsh-experimental-ralph-bundle']) {
-    assert.ok(!preset.includes(`name: '@deepseek-ai/${removed}'`), removed)
-  }
-  assert.ok(!/^\s*workflowEngine:/m.test(preset))
-  assert.ok(preset.includes("name: '@deepseek-ai/dsh-tool-subagent'"))
-  assert.ok(preset.includes("toolName: subagent_fork"))
+test('knowledge tools use static rules, not a profile patch or a preset package', async () => {
+  const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url),'utf8'))
+  assert.deepEqual(pkg.dsh.bundle.patch,['./cordis.patch.yml'])
+  assert.ok(!pkg.files.includes('presets'))
+  const launcher = await readFile(new URL('../apps/desktop/main/real-backend/prepare-profile.cjs',import.meta.url),'utf8')
+  assert.doesNotMatch(launcher,/knowledge-agent|presets\//)
+  const {installKnowledgePolicy} = await import('../src/host/knowledge-policy.js')
+  const rules = [], scope = {effect:fn=>fn(),get:key=>key==='systemPrompt'?{context:rule=>rules.push(rule)}:undefined}
+  installKnowledgePolicy({get:()=>undefined,inject:(_,fn)=>fn(scope)})
+  assert.equal(rules.length,1); assert.equal(rules[0].interpolate,false)
+  assert.ok([...rules[0].text].length <= 200, 'keep the resident knowledge policy within 200 characters')
+  for (const name of ['kb_search','kb_record','kb_question_search','kb_flow_resolve','knowledge_request','kb_parse']) assert.ok(rules[0].text.includes(name))
+  assert.match(rules[0].text,/偏好、经历、人际关系.*按需.*kb_search.*不预载画像/)
+  assert.match(rules[0].text,/仅明确要求才用 kb_record/)
+  assert.doesNotMatch(rules[0].text,/\{\{|[a-z]:[\\/]|AGENTS\.md/i)
+})
+
+test('one-shot knowledge delegation authorizes live objects without a preset service', async t => {
+  const {createDelegate,isLiveKnowledgeGrant,isReadOnlyKnowledgeAgent} = await import('../src/host/gateway.js')
+  const home = await mkdtemp(path.resolve('..','kb-delegate-')), old = process.env.DSH_HOME
+  process.env.DSH_HOME = home
+  t.after(async()=>{if(old===undefined)delete process.env.DSH_HOME;else process.env.DSH_HOME=old;await rm(home,{recursive:true,force:true})})
+  const child = {id:'child',session:{append(){},events:[{type:'assistant/message',data:{message:{content:[{type:'text',text:'done'}]}}},{type:'turn/end',data:{kind:'completed'}}]},
+    followup(msg){
+      const text = msg.content[0].text
+      assert.ok(!text.includes(home)); assert.ok(isLiveKnowledgeGrant(child,agents))
+      assert.ok([...text].length < 150); assert.match(text,/禁止再次委派/)
+      assert.match(text,isReadOnlyKnowledgeAgent(child) ? /只读/ : /明确要求的写入/)
+    },whenIdle:async()=>{}}
+  const agents = {get:id=>id===child.id?child:null,async create(opts){
+    assert.ok(!('agentPreset' in opts.meta)); await opts.setup({},child);return {agent:child,dispose(){}}
+  }}
+  const gateway = createDelegate({get:key=>key==='agents'?agents:undefined},{rootRoute:{provider:'test',model:'test'},targets:[{id:'knowledge',preset:'knowledge',cwd:home}]})
+  const result = await gateway.delegateTo('knowledge','整理收件箱','write')
+  assert.equal(result.answer,'done');assert.equal(isLiveKnowledgeGrant(child,agents),false)
+  assert.equal(isReadOnlyKnowledgeAgent(child),false)
+  await gateway.delegateTo('knowledge','列出待整理资料','read')
+  assert.equal(isReadOnlyKnowledgeAgent(child),true)
+  await assert.rejects(gateway.delegateTo('knowledge','改写','write',undefined,{agent:child}),{code:'DELEGATION_UNAUTHORIZED'})
 })
 
 test('public capture and extension routes bypass the DSH 0.3 default required-route gate', async () => {
@@ -67,7 +99,8 @@ test('DSH 0.4 client binds both dotted and colon-form remote sub-services', asyn
 test('plugin manifest declares its DSH compatibility range', async () => {
   const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
   assert.equal(pkg.name, '@kingsleyasher/dsh-knowledge-base')
-  assert.equal(pkg.version, '3.3.0')
+  assert.equal(pkg.version, '3.4.0')
+  assert.equal((await import('../src/host/kbcore.js')).VERSION, pkg.version)
   assert.equal(pkg.engines?.dsh, '>=0.1.1-0 <0.4.0-0 || 0.4.0-alpha.1')
 })
 

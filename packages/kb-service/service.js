@@ -18,7 +18,7 @@ import { atomic, bytes, hash, readJson, native, serialQueue, error } from './io.
 import { createAuthorization, nonce, proof, sameProof } from './auth.js'
 import { createMigration } from './migration.js'
 import { runtimeBuild } from './build.js'
-import { SERVICE_COMPATIBILITY } from './compatibility.js'
+import { SERVICE_COMPATIBILITY, MODEL_POLICY_CAPABILITY } from './compatibility.js'
 import { createDesktopFiles } from './desktop-files.js'
 import { DESKTOP_METHODS } from '../kb-contracts/desktop.js'
 import { createInboxJobs } from './inbox-jobs.js'
@@ -48,7 +48,7 @@ export async function startService({ library, privateDir, python, sources = {}, 
     if (marker?.synthetic!==true) throw error('FORBIDDEN','候选服务只接受虚构库')
   }
   const phase4=['workspace.read','workspace.write','providers.get','providers.source','providers.syncPlugin','host.bridge','dsh.status',...Object.keys(METHODS).filter(m=>m.startsWith('dsh.'))]
-  const supported=[...SUPPORTED,...phase4,...Object.keys(DESKTOP_METHODS)]
+  const supported=[...SUPPORTED,...phase4,...Object.keys(DESKTOP_METHODS),MODEL_POLICY_CAPABILITY]
   let desktopFiles,inboxJobs,vectorProfiles,broker,engines,toolRouter,unsubscribe,pendingEvent,clipper,legacyPorts,memoryChannel
   const location = await libraryIdentity(library), { root, kbId, instanceId } = location, identity = { kbId, instanceId }
   privateDir = path.resolve(privateDir)

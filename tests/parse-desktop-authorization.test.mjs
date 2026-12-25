@@ -16,8 +16,10 @@ function identity(preset = 'knowledge', extra = {}) {
   return { agent, gate }
 }
 
-test('desktop knowledge identity works without H1; explicit isolation, live identity and delegation still apply', () => {
+test('preset names do not authorize desktop access; explicit isolation, live identity and delegation still apply', () => {
   const { agent, gate } = identity(), exec = { agent }
+  assert.equal(gate()(exec).reason,'PARSE_DELEGATION_REQUIRED')
+  noteKnowledgeGrant(agent)
   assert.equal(gate()(exec).ok, true)
   assert.equal(gate()(exec).isolation, 'none')
   assert.equal(gate({ parse: { allowWithoutIsolation: false } })(exec).reason, 'H1_REQUIRED')
@@ -25,6 +27,7 @@ test('desktop knowledge identity works without H1; explicit isolation, live iden
   assert.equal(gate()({ agent: { ...agent } }).reason, 'PARSE_CALLER_UNVERIFIED')
   const controller = new AbortController(); controller.abort()
   assert.equal(gate()({ agent, signal: controller.signal }).reason, 'PARSE_CANCELED')
+  noteKnowledgeRevoke(agent)
   const general = identity('general')
   assert.equal(general.gate()({ agent: general.agent }).reason, 'PARSE_DELEGATION_REQUIRED')
   const child = identity('knowledge', { origin: 'subagent', parentSession: 'parent' })
@@ -44,7 +47,8 @@ test('knowledge flow outside the library submits OCR and ASR from inbox and read
   assert.equal((await core.bind(library, { confirmInit: true })).ok, true)
   await mkdir(path.join(library, '90-收件箱'), { recursive: true })
   const binding = { kbId: (await core.status()).kbId, kbPath: library }
-  const { agent, gate } = identity('knowledge', { cwd: workspace }), exec = { agent }
+  const { agent, gate } = identity('general', { cwd: workspace }), exec = { agent }
+  noteKnowledgeGrant(agent); t.after(()=>noteKnowledgeRevoke(agent))
   const authority = config => createParseSourceAuthority({ getAgents: () => ({ get: id => id === agent.id ? agent : null }), getBinding: async () => binding, knowledgeCaller: gate(config) })
   let calls = 0
   const server = http.createServer(async (req, res) => {

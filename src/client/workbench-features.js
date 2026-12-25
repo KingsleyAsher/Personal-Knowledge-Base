@@ -90,7 +90,7 @@
     const ctx = getContext(), sessions = ctx?.get('sessions'), workspace = ctx?.get('uiWorkspace'), views = ctx?.get('uiConversation')
     if (!sessions || !workspace || !views) throw new Error('宿主会话服务尚未就绪，请稍后重试')
     const prepared = await api({ op: 'links.workspace', expectedKbId: snapshot.kbId })
-    const sessionId = await sessions.create({ workspaceId: prepared.workspaceId, agentPreset: 'knowledge' }), ref = sessions.retain(sessionId, { source: 'kb-repair-review' })
+    const sessionId = await sessions.create({ workspaceId: prepared.workspaceId }), ref = sessions.retain(sessionId, { source: 'kb-repair-review' })
     try {
       await ref.ready
       const request = await api({ op: 'links.ai.create', expectedKbId: snapshot.kbId, policyVersion: snapshot.policyVersion, ids, focus, sessionId })

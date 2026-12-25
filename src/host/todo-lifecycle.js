@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 
 export const name = 'local-todo-lifecycle-fix'
-export const inject = ['agents', 'systemPrompt']
+export const inject = ['agents']
 const SOURCE = 'todo:lifecycle-reconcile'
 const PROGRESS_SOURCE = 'todo:lifecycle-progress'
 
@@ -56,17 +56,10 @@ export function createTodoCompletionGuard(isLive = () => true) {
   }
 }
 
-export function apply(ctx) {
-  // DSH 0.3 runs this body before the `systemPrompt` service is exposed in this
-  // context, so an unconditional `ctx.get('systemPrompt').section(...)` aborts
-  // the whole plugin. Defer through `inject` when it is not available yet and
-  // keep the other guards unconditional; same tolerance as index.js.
-  const addPromptSection = scope => scope.effect(() => scope.get('systemPrompt').section({ name: 'todo:lifecycle', order: 850,
-    text: '若本轮使用 todo_write 制定了计划，每完成一个实际步骤就更新完整待办列表并推进当前步骤；最终答复前核对完成状态。未完成、受阻、暂停或取消的事项如实保留待处理并说明，不得把结束会话等同于全部完成。' }), 'todo lifecycle: progress discipline')
-  if (ctx.get('systemPrompt') === undefined) ctx.inject(['systemPrompt'], addPromptSection)
-  else addPromptSection(ctx)
+export function apply(ctx, authorized = () => false) {
+  // Only prompt when a live turn actually has outstanding todos.
   const guard = createTodoCompletionGuard(agent => ctx.get('agents')?.get(agent.id) === agent)
   ctx.effect(() => ctx.on('agent/turn-stopping', guard), 'todo lifecycle: bounded final reconciliation')
-  const progress = createTodoProgressGuard(agent => ctx.get('agents')?.get(agent.id) === agent && agent.session.header?.agentPreset === 'knowledge')
+  const progress = createTodoProgressGuard(agent => ctx.get('agents')?.get(agent.id) === agent && authorized(agent))
   ctx.effect(() => ctx.on('agent/pre-step', progress), 'todo lifecycle: live progress checkpoints')
 }

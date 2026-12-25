@@ -2,7 +2,11 @@
 
 [English](RETRIEVAL.en.md) · [简体中文](RETRIEVAL.md)
 
-> Current release: plugin **3.3.0** / client **2.0.3**. The following preserves the retrieval notes and stage history starting from 2.1.3.
+> Current release: plugin **3.4.0** / client **2.0.3**. The following preserves the retrieval notes and stage history starting from 2.1.3.
+
+## Regular conversations (plugin 3.4.0)
+
+In a tool-enabled DSH conversation, the model can use `kb_search` when personal context matters, without preloading profiles or switching presets. Private display is off by default. If it is already on, ordinary searches can return matching private excerpts to the current model. Turning it off affects future results, not chat history. Private `@` questions require separate permission and stay within the selected scope.
 
 ## Upgrades and manual maintenance (plugin 3.3.0)
 

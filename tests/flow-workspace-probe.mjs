@@ -38,7 +38,7 @@ try {
   assert.equal(registry.items[0].title, FLOW_WORKSPACE_NAME)
   const prepared = await prepareFlowConversation({ prepareConversation: async () => ({ ok: true, kbPath: library, cwd: library, prompt: 'steps', kbId: 'synthetic' }) }, manager, {})
   assert.equal(prepared.workspaceId, 'workspace-1')
-  assert.ok(prepared.prompt.includes(library) && prepared.prompt.includes(results[0].workspacePath))
+  assert.ok(!prepared.prompt.includes(library) && !prepared.prompt.includes(results[0].workspacePath))
   assert.ok(prepared.prompt.includes('不要将当前工作区误当成知识库'))
   let touched = false
   const failed = await prepareFlowConversation({ prepareConversation: async () => ({ok:false,reason:'missing-param'}) }, {ensure:()=>{touched=true}}, {})

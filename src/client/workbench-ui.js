@@ -327,9 +327,9 @@ body[data-ds-dark-theme]{--kbw-bg:#151718;--kbw-surface:#1d2024;--kbw-fg:#eef1f4
       scope !== 'backup' ? e(R.Fragment, null,
       toggle('回答后显示知识库检索过程', prefs.showRetrievalProcess!==false, value => patch({ showRetrievalProcess: value })),
       toggle('展示隐私内容', prefs.showPrivate, value => patch({ showPrivate: value, ...!value ? { allowPrivateQuestions: false } : {} })),
-      e('p', { className: 'kbw-meta' }, '按当前知识库保存，同一宿主 profile 的连接客户端共同生效。关闭后只显示隐私分区统计。'),
+      e('p', { className: 'kbw-meta' }, '开启后，工作台和普通对话都能检索隐私资料，命中片段可能发送给当前模型。关闭后仅显示分区统计，不删除聊天记录。同一宿主 profile 下的客户端共用此库设置。'),
       toggle('允许知识库提问使用隐私内容', prefs.allowPrivateQuestions, value => patch({ allowPrivateQuestions: value }), !prefs.showPrivate),
-      e('p', { className: 'kbw-meta' }, '启用后，相关私密片段可能发送给当前选择的模型。已生成的聊天记录不随开关删除。')) : null,
+      e('p', { className: 'kbw-meta' }, '仅控制 @ 知识库提问。开启后，仍需在本次提问中选择包含隐私内容。')) : null,
       scope !== 'preferences' ? e(R.Fragment, null,
       toggle('自动完整备份', prefs.backup.enabled, value => backup({ enabled: value })),
       prefs.backup.enabled ? e('div', null,
@@ -437,7 +437,7 @@ body[data-ds-dark-theme]{--kbw-bg:#151718;--kbw-surface:#1d2024;--kbw-fg:#eef1f4
     const ctx = getContext(), sessions = ctx?.get('sessions'), workspace = ctx?.get('uiWorkspace'), views = ctx?.get('uiConversation')
     if (!sessions || !workspace || !views) throw new Error('宿主会话服务尚未就绪，请稍后重试')
     const prepared = await api({ op: 'links.workspace', expectedKbId: snapshot.kbId })
-    const sessionId = await sessions.create({ workspaceId: prepared.workspaceId, agentPreset: 'knowledge' }), ref = sessions.retain(sessionId, { source: 'kb-repair-review' })
+    const sessionId = await sessions.create({ workspaceId: prepared.workspaceId }), ref = sessions.retain(sessionId, { source: 'kb-repair-review' })
     try {
       await ref.ready
       const request = await api({ op: 'links.ai.create', expectedKbId: snapshot.kbId, policyVersion: snapshot.policyVersion, ids, focus, sessionId })
@@ -576,8 +576,8 @@ body[data-ds-dark-theme]{--kbw-bg:#151718;--kbw-surface:#1d2024;--kbw-fg:#eef1f4
             btn('接入或建立知识库', async () => { setBusy(true); try { const result = await api({ op: 'setup', path: folder }); if (result.restartRequired) { active.current = false; deferred.current = true; setBindingRestart(result.note) } else await refresh() } catch (err) { setError(err.message) } finally { setBusy(false) } }, busy || !folder)) : null,
           e(PreferencesFields, { prefs, setPrefs }), e('details', null, e('summary', null, 'OCR / ASR 解析配置'), e(ParseSummary))) : null,
         step === 2 ? e('div', { className: 'kbw-summary' }, [
-          '知识库：' + (status?.kbPath || '稍后绑定'), '隐私展示：' + (prefs.showPrivate ? '开启' : '关闭'),
-          '私密资料用于问答：' + (prefs.allowPrivateQuestions ? '允许' : '不允许'),
+          '知识库：' + (status?.kbPath || '稍后绑定'), '隐私展示与普通检索：' + (prefs.showPrivate ? '开启' : '关闭'),
+          '私密资料用于 @ 提问：' + (prefs.allowPrivateQuestions ? '允许' : '不允许'),
           '自动完整备份：' + (prefs.backup.enabled ? prefs.backup.directory + ' · ' + stateLabel(prefs.backup.frequency) : '关闭'),
           '自动解析：' + (prefs.autoParse ? '开启' : '关闭'), '回顾提醒：' + (prefs.reviewReminders ? '开启' : '关闭')].join('\n')) : null,
         error ? e('p', { className: 'kbw-error', role: 'alert' }, error) : null,
@@ -1705,7 +1705,7 @@ body[data-ds-dark-theme]{--kbw-bg:#151718;--kbw-surface:#1d2024;--kbw-fg:#eef1f4
       error ? e('div', { className: 'kbw-error', role: 'alert' }, error, btn('重试', refresh)) : null,
       !snapshot ? e('div', { className: 'kbw-content' }, e('p', null, error ? '请检查绑定或进入设置。' : '正在读取知识库…'), btn('打开设置', () => event('kbw-settings'))) : null,
       snapshot ? e(R.Fragment, null,
-        e('div', { className: 'kbw-status' }, '隐私展示：' + (snapshot.preferences.showPrivate ? '开启' : '关闭') + ' · 知识 ' + snapshot.totals.knowledge + ' 条 · 可展示文件 ' + snapshot.totals.visible + ' / 全部文件 ' + snapshot.totals.files, btn('调整', () => event('kbw-settings'))),
+        e('div', { className: 'kbw-status' }, '隐私展示与普通检索：' + (snapshot.preferences.showPrivate ? '开启' : '关闭') + ' · 知识 ' + snapshot.totals.knowledge + ' 条 · 可展示文件 ' + snapshot.totals.visible + ' / 全部文件 ' + snapshot.totals.files, btn('调整', () => event('kbw-settings'))),
         snapshot.coverage.errors || snapshot.coverage.truncated ? e('div', { className: 'kbw-banner', role: 'status' }, '扫描结果不完整：' + snapshot.coverage.errors + ' 处错误' + (snapshot.coverage.truncated ? '，已达到扫描上限' : '') + '。当前统计仅覆盖已读取的内容。') : null,
         tab === 'memory' ? e('section',{className:'kbw-content'},e(MemoryPanel,{key:snapshot.kbId,navigate})) : null,
         tab === 'overview' ? e(Dashboard, { snapshot, navigate, openScope }) : null,

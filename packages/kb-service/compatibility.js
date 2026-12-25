@@ -1,6 +1,9 @@
 import { CONTRACT, METHODS } from '../kb-contracts/index.js'
 import { hash } from './io.js'
 
+// v2: ordinary searches follow display visibility; reference Q&A and writes stay separately gated.
+export const MODEL_POLICY_CAPABILITY = 'host.modelPolicy.v2'
+
 // An additive, optional method does not change the established base contract.
 // Its availability is negotiated through supported/capabilities. Any edit to an
 // existing method still changes this hash and fails closed.

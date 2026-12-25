@@ -144,6 +144,24 @@ test('legacy pending records on an already installed version are retired without
 })
 
 
+test('3.3.0 upgrades display the 3.4.0 privacy and profile changes until dismissed', () => {
+  const store = storage('3.3.0')
+  const p = api(), notice = p.loadReleaseNotices(store, '3.4.0')
+  assert.equal(notice.fromVersion, '3.3.0')
+  assert.deepEqual(versions(notice), ['3.4.0'])
+  const text = notice.releases[0].items.join(' ')
+  for (const item of ['展示隐私内容','普通对话','按需检索','不会预加载个人画像','无需切换']) assert.ok(text.includes(item))
+  assert.equal(p.loadReleaseNotices(storage(), '3.4.0'), null)
+  assert.equal(currentReleaseVersion, JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8')).version)
+  const view = mount(store)
+  assert.ok(find(view.output, node => node.props.role === 'dialog'))
+  assert.match(find(view.output, node => node.props.id === 'kb-release-intro').children[0], /3\.3\.0.*3\.4\.0/)
+  assert.match(find(view.output, node => node.tag === 'li').children[0], /展示隐私内容/)
+  find(view.output, node => node.tag === 'button').props.onClick()
+  view.flush()
+  assert.equal(mount(store).output, null)
+})
+
 test('3.2.3 upgrades show the 3.3.0 index changes until dismissed, not on a fresh install', () => {
   const p = api(), store = storage('3.2.3')
   const notice = p.loadReleaseNotices(store, '3.3.0')

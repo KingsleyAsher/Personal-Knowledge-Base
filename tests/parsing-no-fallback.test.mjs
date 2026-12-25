@@ -75,7 +75,10 @@ test('all-agent instructions explicitly prohibit local fallback and preserve the
   assert.match(host, /j\.recovery\?\.instruction/)
   assert.match(host, /v\?\.detail/)
   const adapter = await readFile(new URL('../packages/kb-service/host-adapter.js', import.meta.url), 'utf8')
-  assert.match(adapter, /name:'kb:parse-policy'/)
-  assert.match(adapter, /description:definition\.name === 'kb_parse' \? parseRule/)
-  assert.match(adapter, /禁止自动切换本机模型、其他云端、脚本或 HTTP/)
+  assert.doesNotMatch(host + adapter, /kb:flows|kb:parse-policy/)
+  assert.match(adapter, /description:definition\.description/)
+  const definitions = JSON.parse(await readFile(new URL('../packages/kb-service/tool-definitions.json', import.meta.url), 'utf8'))
+  const rule = definitions.find(d => d.name === 'kb_parse').description
+  assert.match(rule, /禁止自动切换本机模型、其他云端、脚本或 HTTP/)
+  assert.ok(host.includes(rule), 'embedded and service parse instructions match')
 })

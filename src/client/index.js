@@ -351,9 +351,9 @@ window.__ModuleLoader__.load({
           scope !== 'backup' ? e(R.Fragment, null,
           toggle('回答后显示知识库检索过程', prefs.showRetrievalProcess!==false, value => patch({ showRetrievalProcess: value })),
           toggle('展示隐私内容', prefs.showPrivate, value => patch({ showPrivate: value, ...!value ? { allowPrivateQuestions: false } : {} })),
-          e('p', { className: 'kbw-meta' }, '按当前知识库保存，同一宿主 profile 的连接客户端共同生效。关闭后只显示隐私分区统计。'),
+          e('p', { className: 'kbw-meta' }, '开启后，工作台和普通对话都能检索隐私资料，命中片段可能发送给当前模型。关闭后仅显示分区统计，不删除聊天记录。同一宿主 profile 下的客户端共用此库设置。'),
           toggle('允许知识库提问使用隐私内容', prefs.allowPrivateQuestions, value => patch({ allowPrivateQuestions: value }), !prefs.showPrivate),
-          e('p', { className: 'kbw-meta' }, '启用后，相关私密片段可能发送给当前选择的模型。已生成的聊天记录不随开关删除。')) : null,
+          e('p', { className: 'kbw-meta' }, '仅控制 @ 知识库提问。开启后，仍需在本次提问中选择包含隐私内容。')) : null,
           scope !== 'preferences' ? e(R.Fragment, null,
           toggle('自动完整备份', prefs.backup.enabled, value => backup({ enabled: value })),
           prefs.backup.enabled ? e('div', null,
@@ -461,7 +461,7 @@ window.__ModuleLoader__.load({
         const ctx = getContext(), sessions = ctx?.get('sessions'), workspace = ctx?.get('uiWorkspace'), views = ctx?.get('uiConversation')
         if (!sessions || !workspace || !views) throw new Error('宿主会话服务尚未就绪，请稍后重试')
         const prepared = await api({ op: 'links.workspace', expectedKbId: snapshot.kbId })
-        const sessionId = await sessions.create({ workspaceId: prepared.workspaceId, agentPreset: 'knowledge' }), ref = sessions.retain(sessionId, { source: 'kb-repair-review' })
+        const sessionId = await sessions.create({ workspaceId: prepared.workspaceId }), ref = sessions.retain(sessionId, { source: 'kb-repair-review' })
         try {
           await ref.ready
           const request = await api({ op: 'links.ai.create', expectedKbId: snapshot.kbId, policyVersion: snapshot.policyVersion, ids, focus, sessionId })
@@ -600,8 +600,8 @@ window.__ModuleLoader__.load({
                 btn('接入或建立知识库', async () => { setBusy(true); try { const result = await api({ op: 'setup', path: folder }); if (result.restartRequired) { active.current = false; deferred.current = true; setBindingRestart(result.note) } else await refresh() } catch (err) { setError(err.message) } finally { setBusy(false) } }, busy || !folder)) : null,
               e(PreferencesFields, { prefs, setPrefs }), e('details', null, e('summary', null, 'OCR / ASR 解析配置'), e(ParseSummary))) : null,
             step === 2 ? e('div', { className: 'kbw-summary' }, [
-              '知识库：' + (status?.kbPath || '稍后绑定'), '隐私展示：' + (prefs.showPrivate ? '开启' : '关闭'),
-              '私密资料用于问答：' + (prefs.allowPrivateQuestions ? '允许' : '不允许'),
+              '知识库：' + (status?.kbPath || '稍后绑定'), '隐私展示与普通检索：' + (prefs.showPrivate ? '开启' : '关闭'),
+              '私密资料用于 @ 提问：' + (prefs.allowPrivateQuestions ? '允许' : '不允许'),
               '自动完整备份：' + (prefs.backup.enabled ? prefs.backup.directory + ' · ' + stateLabel(prefs.backup.frequency) : '关闭'),
               '自动解析：' + (prefs.autoParse ? '开启' : '关闭'), '回顾提醒：' + (prefs.reviewReminders ? '开启' : '关闭')].join('\n')) : null,
             error ? e('p', { className: 'kbw-error', role: 'alert' }, error) : null,
@@ -1729,7 +1729,7 @@ window.__ModuleLoader__.load({
           error ? e('div', { className: 'kbw-error', role: 'alert' }, error, btn('重试', refresh)) : null,
           !snapshot ? e('div', { className: 'kbw-content' }, e('p', null, error ? '请检查绑定或进入设置。' : '正在读取知识库…'), btn('打开设置', () => event('kbw-settings'))) : null,
           snapshot ? e(R.Fragment, null,
-            e('div', { className: 'kbw-status' }, '隐私展示：' + (snapshot.preferences.showPrivate ? '开启' : '关闭') + ' · 知识 ' + snapshot.totals.knowledge + ' 条 · 可展示文件 ' + snapshot.totals.visible + ' / 全部文件 ' + snapshot.totals.files, btn('调整', () => event('kbw-settings'))),
+            e('div', { className: 'kbw-status' }, '隐私展示与普通检索：' + (snapshot.preferences.showPrivate ? '开启' : '关闭') + ' · 知识 ' + snapshot.totals.knowledge + ' 条 · 可展示文件 ' + snapshot.totals.visible + ' / 全部文件 ' + snapshot.totals.files, btn('调整', () => event('kbw-settings'))),
             snapshot.coverage.errors || snapshot.coverage.truncated ? e('div', { className: 'kbw-banner', role: 'status' }, '扫描结果不完整：' + snapshot.coverage.errors + ' 处错误' + (snapshot.coverage.truncated ? '，已达到扫描上限' : '') + '。当前统计仅覆盖已读取的内容。') : null,
             tab === 'memory' ? e('section',{className:'kbw-content'},e(MemoryPanel,{key:snapshot.kbId,navigate})) : null,
             tab === 'overview' ? e(Dashboard, { snapshot, navigate, openScope }) : null,
@@ -3010,7 +3010,7 @@ body:not([data-ds-dark-theme]) .kbm option{background:#fff;color:#0f1115}
           if (!directory?.ok || !model) throw new Error('请先选择支持 High 的可用模型；当前所选模型不可用或不支持 High')
           prepared.execution = { provider: model.provider, model: model.id, reasoningEffort: prepared.requiredReasoningEffort }
         }
-        sessionId = await sessions.create({ workspaceId: prepared.workspaceId, agentPreset: 'knowledge' })
+        sessionId = await sessions.create({ workspaceId: prepared.workspaceId })
         reference = sessions.retain(sessionId, { source: 'kb-flow-launch' })
         await reference.ready
         const scope = sessions.scope(sessionId)
@@ -4746,11 +4746,17 @@ body:not([data-ds-dark-theme]) .kbm option{background:#fff;color:#0f1115}
     }
     // END GENERATED TODO LIFECYCLE UI
 
-    const RELEASE_VERSION = '3.3.0'
+    const RELEASE_VERSION = '3.4.0'
     const RELEASE_NOTICE_STATE_KEY = 'dsh-kb-release-state'
     // Keep shipped releases for summaries of versions skipped during this upgrade.
     // Patch-only installs stay quiet unless an entry opts into force; unread older notes do not widen the range.
     const RELEASE_NOTICES = [
+      {version:'3.4.0',items:[
+        '隐私设置有变化：若已开启「展示隐私内容」，普通对话现在也能检索私密分区，命中片段可能发给当前模型。不希望这样使用时，请在「知识库设置 → 使用偏好与隐私」中关闭。',
+        '需要结合你的偏好、经历或人际关系回答时，模型可按需检索，无需特意说“查知识库”。新会话不会预加载个人画像。@ 知识库提问仍按本次授权范围检索。',
+        '无需切换知识库 Agent 预设。在支持工具的普通会话中就能查资料、记录笔记、整理收件箱或运行流程。若曾手动设为默认，请改回可用的宿主预设并新开会话。',
+        '明确要求保存时，提供标题和正文即可新建普通笔记。修改前核对版本，普通记录工具不能写入私密分区。',
+      ]},
       {version:'3.3.0',items:[
         '首次打开知识库时自动检查索引。已启用的向量检索会优先复用兼容向量，按需补建或重建。已暂停或关闭的任务不会自行开启。',
         '输入“标签:讲义”“分类:学习与课程”或“学科:数学”，即可分页查看范围内的文件，不要求正文相似。加上关键词可在范围内继续搜索。',

@@ -26,7 +26,7 @@ import {catalogActive,readCatalog,refreshCatalog,classifyOriginal} from './file-
 import { CLASSIFICATION_VERSION } from './file-classification.js'
 
 // 版本单一来源：package.json 的 version 必须与此一致（详见 INSTALL 说明）
-export const VERSION = '3.3.0'
+export const VERSION = '3.4.0'
 
 export const REQUIRED_FIELDS = ['title', 'type', 'tags', 'status', 'updated']
 export const SCHEMA_VERSION = 1
@@ -1933,6 +1933,7 @@ export function createCore(cfg, logger) {
           await writeLog('warn', `create 拒绝：requestId=${reqId} 的 payload 与上次不同`)
           return { ok: false, reason: 'request-payload-mismatch', requestId: reqId, detail: '同一 requestId 的标题/正文与上次不同：请为新内容使用新的 requestId（旧结果不能代表新内容）' }
         }
+        if (typeof args.allowRecordPath === 'function' && !args.allowRecordPath(resume.path)) return {ok:false,reason:'PRIVATE_HIDDEN'}
         const abs = path.join(root, resume.path)
         const buf = await readFile(abs)
         let indexSynced = true
@@ -1958,6 +1959,7 @@ export function createCore(cfg, logger) {
       }
       const entryId = 'kb-' + crypto.randomBytes(4).toString('hex')
       const sources = (Array.isArray(args.source) ? args.source : args.source ? [args.source] : []).map(p => resolveAssetPath(root, p))
+      if (typeof args.allowRecordPath === 'function' && !sources.every(args.allowRecordPath)) return {ok:false,reason:'PRIVATE_HIDDEN'}
       const source = sources.find(p => excludedSource(root, p)) || sources[0] || null
       const excludeIndex = source && excludedSource(root, source)
       const archiveCategory = excludeIndex ? EXCLUDED_PARTITION + '/' + category : category
@@ -1980,6 +1982,7 @@ export function createCore(cfg, logger) {
       let file = path.join(dir, `${dayStamp}-${slugOf(args.title)}.md`)
       if (existsSync(file)) file = path.join(dir, `${dayStamp}-${slugOf(args.title)}-${entryId.slice(3)}.md`)
       if (!isInside(root, file)) return { ok: false, reason: 'path-escape', detail: toPosix(file) }
+      if (typeof args.allowRecordPath === 'function' && !args.allowRecordPath(toPosix(path.relative(root,file)))) return {ok:false,reason:'PRIVATE_HIDDEN'}
       const fileCheck = await checkRealPath(root, file, { followLinks: conf.followLinks })
       if (!fileCheck.ok) {
         await writeLog('warn', `拒绝写入（目标文件真实路径异常）：${fileCheck.reason} ${fileCheck.detail}`)
@@ -2063,6 +2066,7 @@ export function createCore(cfg, logger) {
       const file = path.join(root, hit.path)
       if (!existsSync(file)) return { ok: false, notFound: true, entryId: args.entryId, detail: '索引有、文件已不在' }
       // P1-A：索引里的路径也必须通过真实路径校验（防索引被改成指向库外的 junction）
+      if (typeof args.allowRecordPath === 'function' && !args.allowRecordPath(toPosix(path.relative(root,file)))) return {ok:false,reason:'PRIVATE_HIDDEN'}
       const fileCheck = await checkRealPath(root, file, { followLinks: conf.followLinks })
       if (!fileCheck.ok) {
         await writeLog('warn', `拒绝更新（真实路径异常）：${args.entryId} ${fileCheck.reason} ${fileCheck.detail}`)
@@ -2124,6 +2128,7 @@ export function createCore(cfg, logger) {
       }
       if (changed.length === 0) return { ok: false, reason: 'no-change', detail: 'update 需要 content 或 patch 至少一项' }
       const sources = (Array.isArray(data.source) ? data.source : data.source ? [data.source] : []).map(p => resolveAssetPath(root, p))
+      if (typeof args.allowRecordPath === 'function' && (['画像','人物'].includes(parsed.data.type) || !sources.every(args.allowRecordPath))) return {ok:false,reason:'PRIVATE_HIDDEN'}
       if (sources.some(p => excludedSource(root, p)) && !policyExcluded(readIndexPolicy(root), hit.path, false)) return { ok: false, reason: 'excluded-source-requires-new-entry', detail: '排除索引的来源不能覆盖正常索引条目，请为该资料新建排除分区条目' }
       for (const source of sources) await registerDerived(root, source, hit.path, hit.path.startsWith(EXCLUDED_PARTITION + '/') ? hit.path.slice(EXCLUDED_PARTITION.length + 1) : hit.path)
       data.updated = today()

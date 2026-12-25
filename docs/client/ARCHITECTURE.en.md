@@ -1,4 +1,4 @@
-> Release / 当前发布：plugin **3.3.0**, client **2.0.3**. [Release notes](../releases/plugin-3.3.0.en.md).
+> Release / 当前发布：plugin **3.4.0**, client **2.0.3**. [Release notes](../releases/plugin-3.4.0.en.md).
 
 > Unified project: [main README](../../README.md) · [shared architecture](../../ARCHITECTURE.en.md).
 

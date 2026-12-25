@@ -1,6 +1,7 @@
 [
   {
     "name": "kb_inbox",
+    "description": "普通会话用 knowledge_request 委派。授权后 list 分页，read 按 path、offset 读取原件；kb_record 创建笔记保留 source，成功后用 path 和 entryPath 调 complete，保留原件和排除规则。",
     "parameters": {
       "type": "object",
       "additionalProperties": false,
@@ -9,6 +10,7 @@
           "type": "string",
           "enum": [
             "list",
+            "read",
             "complete"
           ]
         },
@@ -44,7 +46,7 @@
   },
   {
     "name": "kb_question_search",
-    "description": "按问答会话检索，引用时照抄 citation。支持前缀 标签:讲义、分类:学习与课程、学科:数学、关联:\"相对路径\"，多个条件以空格分隔。单查范围返回目录，用 nextOffset 续查；空格后追加关键词检索范围内正文。",
+    "description": "dsh-kb:UUID 的 UUID 即 questionId，仅在本次授权范围内检索。范围前缀同 kb_search。照抄 citation；有缺口才用 kb_question_read 补查，回答前用 kb_validate_citations 校验。",
     "parameters": {
       "type": "object",
       "additionalProperties": false,
@@ -80,6 +82,7 @@
   },
   {
     "name": "kb_question_read",
+    "description": "按本次问答的 sourceId 读取指定行附近原文，引用照抄 source.citation。",
     "parameters": {
       "type": "object",
       "additionalProperties": false,
@@ -176,6 +179,7 @@
   },
   {
     "name": "kb_deliverable",
+    "description": "普通会话用 knowledge_request 委派。授权后 prepare 准备目录，register 用相同 task 和库内相对路径登记。系列复用 task，单期用 title。默认私密，私密来源不得公开。",
     "parameters": {
       "type": "object",
       "additionalProperties": false,
@@ -234,6 +238,7 @@
   },
   {
     "name": "kb_validate_citations",
+    "description": "回答 @知识库提问前校验草稿中的 [S编号](<来源链接>)，审查证据缺口和冲突。按 nextAction 补查或修正后重验，不能无来源断言。保留有效引用，有 retrievalDisclosure.footer 时追加。",
     "parameters": {
       "type": "object",
       "additionalProperties": false,
@@ -299,6 +304,7 @@
   },
   {
     "name": "kb_status",
+    "description": "查看绑定、初始化、健康状态与条目数。只读。",
     "parameters": {
       "type": "object",
       "additionalProperties": false,
@@ -386,6 +392,7 @@
   },
   {
     "name": "kb_record",
+    "description": "仅按明确要求保存。create 提供 title、content，默认知识；私密资料请在工作台处理。update 用 kb_search 的 entryId 和 revision（填入 expectedRevision），冲突就停。",
     "parameters": {
       "type": "object",
       "additionalProperties": false,
@@ -396,7 +403,7 @@
         },
         "kind": {
           "type": "string",
-          "description": "知识 / 项目 / 人物 / 素材 / 画像（create 必填）"
+          "description": "知识（默认） / 项目 / 素材；私密资料请在工作台处理"
         },
         "title": {
           "type": "string"
@@ -461,7 +468,7 @@
   },
   {
     "name": "kb_search",
-    "description": "检索知识库。支持前缀 标签:讲义、分类:学习与课程、学科:数学、关联:\"相对路径\"，多个条件以空格分隔。单查范围返回目录，用 nextOffset 续查；空格后追加关键词检索范围内正文。",
+    "description": "检索当前库，隐私分区跟随「展示隐私内容」。可组合 标签:讲义 分类:学习与课程 学科:数学 关联:\"相对路径\"，追加关键词查正文；仅范围列目录，用 nextOffset 翻页。按来源与行号回答，区分推断，未找到要说明。",
     "parameters": {
       "type": "object",
       "additionalProperties": false,
@@ -637,6 +644,7 @@
   },
   {
     "name": "kb_flow",
+    "description": "list 浏览流程，get 查看定义，save 更新需 expectedRevision。仅在 kb_flow_resolve 唯一命中且用户明确要求执行时 run，按定义执行，不自编步骤。runs 查进度，cancel 取消，archive 归档。",
     "parameters": {
       "type": "object",
       "additionalProperties": false,
@@ -757,6 +765,7 @@
   },
   {
     "name": "kb_flow_resolve",
+    "description": "用用户整句匹配已启用流程。唯一命中且确为指令才运行；歧义先问，提及、假设或否定不执行。",
     "parameters": {
       "type": "object",
       "additionalProperties": false,
@@ -809,6 +818,7 @@
   },
   {
     "name": "kb_parse",
+    "description": "OCR/ASR 默认用 kb_parse，设置优先于记忆。submit/test-parse 指定 kind，服务跟随设置；工作目录用 sourcePath/sourceRef，库内 sourceRel 需授权。providers 查设置，job/result 查进度与底稿，land 才入库。配置缺失、额度不足或解析失败（含部分失败）须停止，说明服务和具体错误，询问修复还是切换。未经本次明确同意，禁止自动切换本机模型、其他云端、脚本或 HTTP。仅用户可改设置。",
     "parameters": {
       "type": "object",
       "additionalProperties": false,

@@ -101,6 +101,10 @@ test('inbox shows uploaded and manually added files, paginates, and rejects a st
     assert.ok(listed.items.every(f => !f.path.endsWith('/已归档.txt')))
     assert.ok(listed.items.every(f => !systemFiles.some(name => f.path === '90-收件箱/' + name)))
     assert.equal((await call({ op: 'inbox.list' })).total, 3, 'AI and UI use the same pending list')
+    const read = path => call({op:'inbox.read',modelInbox:true,path})
+    assert.equal((await read('90-收件箱/手动放入.txt')).text,'Synthetic manual file')
+    await assert.rejects(read('20-知识笔记/outside.md'),{code:'NOT_FOUND'})
+    await assert.rejects(read('90-收件箱/原件归档/已归档.txt'),{code:'NOT_FOUND'})
     const archived = await call({ op: 'index.policy.set', paths: ['90-收件箱/原件归档/已归档.txt'], excluded: true })
     assert.ok(!(await call({ op: 'inbox.list' })).items.some(f => f.path === archived.mapping['90-收件箱/原件归档/已归档.txt']))
     const movedSystem = await call({ op: 'index.policy.set', paths: ['90-收件箱/README.md'], excluded: true })
@@ -144,7 +148,7 @@ test('High is selected before sending; lack of a High model never creates or sen
     const calls = [], revisions = []
     let reads = 0
     const services = {
-      sessions: { create: async opts => { assert.equal(opts.agentPreset, 'knowledge'); calls.push('create'); return 'session' }, retain: () => ({ ready: Promise.resolve(), release() {} }), scope: () => ({ get: () => ({ send: async prompt => calls.push(prompt) }) }) },
+      sessions: { create: async opts => { assert.ok(!('agentPreset' in opts)); calls.push('create'); return 'session' }, retain: () => ({ ready: Promise.resolve(), release() {} }), scope: () => ({ get: () => ({ send: async prompt => calls.push(prompt) }) }) },
       uiWorkspace: { openSession() {} }, uiConversation: { binding: () => ({ activate() {} }) },
       modelDirectories: { directoryFor: () => ({ select: async route => { assert.equal(route.reasoningEffort, 'high'); calls.push('select-high') } }) },
     }

@@ -17,7 +17,7 @@ release.mkdir(exist_ok=True)
 source = release / 'source'
 source.mkdir(exist_ok=True)
 files = [repo / 'package.json', repo / 'cordis.patch.yml', repo / 'README.md', repo / 'PARSING-PREVIEW.md']
-for name in ['src', 'presets', 'skills']:
+for name in ['src', 'skills']:
     files.extend(p for p in (repo / name).rglob('*') if p.is_file())
 files.extend(repo / name for name in ['tools/kb-pdf-pages.py', 'tools/kb-local-model.py'])
 files = sorted(set(files))

@@ -26,13 +26,12 @@ const credentialsStore=path.join(input.sourceHome,'.credentials.yaml');
 const patch=[...copied,
  {id:'session-controller',config:{nativeOpen:false}},{id:'session-telemetry-otel',disabled:true},{id:'session-title-llm',disabled:true},
  {insert:[{id:'kb-shared-credentials',name:pathToFileURL(path.join(input.controlDir,'shared-credentials.mjs')).href,config:{path:credentialsStore,watch:true}},{id:'kb-live-diagnostics',name:pathToFileURL(path.join(input.controlDir,'connection-diagnostics.mjs')).href},{id:'kb-core',name:pathToFileURL(path.join(input.pluginRoot,'src/host/index.js')).href,inject:['tools'],config:{runtimeMode:'service',kbPath:input.library,stateDir:path.join(input.profileDir,'kb-state'),shared:{home:input.sharedHome,candidateRoot:input.dataDir,python:input.python}}}]}];
-const preset=fs.readFileSync(path.join(input.pluginRoot,'presets/01-knowledge-agent.patch.yml'),'utf8');
 fs.mkdirSync(input.profileDir,{recursive:true});
 // The native Config editor saves model choices only in this isolated profile.
 const pkg=path.join(input.profileDir,'package.json');if(!fs.existsSync(pkg))fs.writeFileSync(pkg,JSON.stringify({name:'kb-desktop-real-backend',private:true,dsh:{profile:{bundles:['@deepseek-ai/dsh-base','@deepseek-ai/dsh-web-app']}}},null,2));
 // Preserve choices made in this candidate on subsequent launches. Refreshing
 // definitions from the source is an explicit launcher action.
-fs.writeFileSync(patchFile,YAML.stringify(patch)+preset);
+fs.writeFileSync(patchFile,YAML.stringify(patch));
 const modelInfo=copied.find(r=>r.id==='llm-pi-ai')?.config?.providers??{};
 const result={prepared:true,profile:'kb-desktop-live',credentialAccess:'native-read-only',sourceProfile:input.sourceProfile,providers:Object.keys(modelInfo),credentialModule};
 fs.writeFileSync(path.join(input.dataDir,'backend/model-source.json'),JSON.stringify(result,null,2));process.stdout.write(JSON.stringify(result)+'\n');

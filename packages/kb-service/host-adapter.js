@@ -1,3 +1,5 @@
+import { MODEL_POLICY_CAPABILITY } from './compatibility.js'
+import { toolWrites } from './operations.js'
 import {createHostUpdates} from './host-updates.js';
 import {publishKnowledgeMemory} from './memory-sync.js';
 import {normalizeToolResult,forSearchModel} from './tool-router.js';
@@ -18,10 +20,15 @@ import {createFlowWorkspaceManager} from '../kb-core/src/flow-workspace.js'
 import {registerHostAssets} from './host-assets.js'
 import {withHostRequestAuth} from './host-request-auth.js'
 // Called only by an explicitly configured Host. It never starts an embedded writer.
-export async function mountServiceHost(ctx, config, { isLiveKnowledgeGrant, gatewayApply, createCitationGuard, build, getFlowWorkspace,installApi,legacyStateDir,profileDir,library,python='python' }) {
+export async function mountServiceHost(ctx, config, { isLiveKnowledgeGrant, isReadOnlyKnowledgeAgent = () => false, gatewayApply, createCitationGuard, build, getFlowWorkspace,installApi,legacyStateDir,profileDir,library,python='python' }) {
   const definitions = JSON.parse(await readFile(new URL('./tool-definitions.json', import.meta.url),'utf8'))
-  const runtime=config.serviceConnection?null:await connectRuntime({library,home:config.shared?.home??defaultServiceHome(),python:config.shared?.python??python,kind:'dsh-adapter',preferredVersion:build.version,candidateRoot:config.shared?.candidateRoot??process.env.KB_SHARED_CANDIDATE_ROOT,required:['workspace.read','providers.get','host.bridge']})
+  const connectHost = options => connectRuntime({...options,required:[...options.required,MODEL_POLICY_CAPABILITY]})
+  const runtime=config.serviceConnection?null:await connectHost({library,home:config.shared?.home??defaultServiceHome(),python:config.shared?.python??python,kind:'dsh-adapter',preferredVersion:build.version,candidateRoot:config.shared?.candidateRoot??process.env.KB_SHARED_CANDIDATE_ROOT,required:['workspace.read','providers.get','host.bridge']})
   const primaryClient=runtime?.client??await connectService({...config.serviceConnection,kind:'dsh-adapter'}),routing=new AsyncLocalStorage();const client=new Proxy(primaryClient,{get(target,key){const source=routing.getStore()??target,value=Reflect.get(source,key);return typeof value==='function'?value.bind(source):value}})
+  if(!primaryClient.welcome.capabilities?.includes(MODEL_POLICY_CAPABILITY)){
+    if(runtime)await runtime.close();else primaryClient.close()
+    throw Error('共享服务缺少模型隐私过滤能力，请关闭旧服务后重新加载插件')
+  }
   if(createCitationGuard){const guard=createCitationGuard({validate:(operation,agentId)=>{const target=desktopLinks?.clientForAgent(ctx.get('agents')?.get(agentId));if(target===null)throw Error('该会话知识库已断开');return (target??primaryClient).call('workspace.read',{operation});},log:message=>console.warn('[kb-citations] '+message)});ctx.effect(()=>ctx.on('agent/turn-stopping',guard),'kb-service: final citation check')}
   if(legacyStateDir)try{const s=await client.call('host.tool',{name:'kb_status',input:{}}),provider=await exportPluginVector({stateDir:legacyStateDir,root:s.kbPath,kbId:s.kbId,sourceId:'profile:'+path.basename(profileDir??legacyStateDir)});if(provider)await client.call('providers.syncPlugin',provider)}catch{/* Existing shared settings remain authoritative. */}
   const inboxHost=createInboxHost({client,getLLM:()=>ctx.get('llm'),getWorkspace:getFlowWorkspace})
@@ -48,7 +55,7 @@ export async function mountServiceHost(ctx, config, { isLiveKnowledgeGrant, gate
   const extraInject=['remoteAccess','agentDefaultModel','sessionQuery','workingDirectory','desktopFiles','modelController','fs'].filter(hasService)
   // DSH 0.3 sessionController and sessionSkillCatalog methods read these sibling
   // services through the caller's fiber, so inject them together with the base set.
-  ctx.inject(['sessionController','workspaceRegistry','llm',...extraInject],scope=>{controllerScope=scope;void ensureBridge();desktopLinks=startDesktopHostLinks({ctx:scope,python,connectRuntime,startBridge:startDshHostBridge,primaryRoot:library,ownerFor,recordSession,workspaceFor:()=>workspaceManager.ensure(library),onLibraryEvent:notifyMemory,onError:e=>{bridgeError=e.code??e.message;}});scope.effect(()=>()=>{void desktopLinks?.dispose();nativeBridge?.dispose();nativeBridge=null;controllerScope=null},'kb-service: detach native Host')})
+  ctx.inject(['sessionController','workspaceRegistry','llm',...extraInject],scope=>{controllerScope=scope;void ensureBridge();desktopLinks=startDesktopHostLinks({ctx:scope,python,connectRuntime:connectHost,startBridge:startDshHostBridge,primaryRoot:library,ownerFor,recordSession,workspaceFor:()=>workspaceManager.ensure(library),onLibraryEvent:notifyMemory,onError:e=>{bridgeError=e.code??e.message;}});scope.effect(()=>()=>{void desktopLinks?.dispose();nativeBridge?.dispose();nativeBridge=null;controllerScope=null},'kb-service: detach native Host')})
   bridgeTimer=setInterval(()=>void ensureBridge(),1000);bridgeTimer.unref?.();void ensureBridge()
   ctx.effect(()=>()=>{clearInterval(bridgeTimer);nativeBridge?.dispose()},'kb-service: native DSH bridge')
   publishKnowledgeMemory(ctx,(operation,context)=>{
@@ -71,11 +78,13 @@ export async function mountServiceHost(ctx, config, { isLiveKnowledgeGrant, gate
     if (!exec) return true // direct trusted Host/UI invocation, no wire caller claims
     const agent = exec.agent, agents = ctx.get('agents')
     if (!agent || agents?.get(agent.id)!==agent) return false
-    const header=agent.session?.header??{}
-    if(!(name==='kb_import'&&input?.action==='parse'))return true
-    return isLiveKnowledgeGrant(agent,agents) || header.agentPreset==='knowledge' && header.origin!=='subagent' && !header.parentSession
+    return !(name==='kb_import'&&input?.action==='parse') || knowledge(exec)
   }
-  function knowledge(exec){const agent=exec?.agent;if(!agent||ctx.get('agents')?.get(agent.id)!==agent)return false;const h=agent.session?.header??{};return isLiveKnowledgeGrant(agent,ctx.get('agents'))||h.agentPreset==='knowledge'&&h.origin!=='subagent'&&!h.parentSession}
+  function knowledge(exec){
+    if (exec?.signal?.aborted || !isLiveKnowledgeGrant(exec?.agent,ctx.get('agents'))) return false
+    const h1=ctx.get('h1Isolation')
+    return h1 ? h1.getStatus?.()?.ready === true : config.parse?.allowWithoutIsolation !== false
+  }
   const parseSources=createParseSourceAuthority({getAgents:()=>ctx.get('agents'),getBinding:()=>client.call('host.tool',{name:'kb_status',input:{}}),getController:()=>ctx.get('sessionController'),knowledgeCaller:exec=>knowledge(exec)?{ok:true}:{ok:false,reason:'FORBIDDEN',detail:'库内资料需要知识库会话授权'}})
   async function parseInput(input,exec){
     const a={...input};if(!['source','submit','test-parse'].includes(a.action))return {input:a};
@@ -91,16 +100,14 @@ export async function mountServiceHost(ctx, config, { isLiveKnowledgeGrant, gate
   }
   const tools = ctx.get('tools')
   if (!tools) throw Error('Host tools service is required')
-  const parseRule = 'OCR / ASR 必须使用 kb_parse，服务选择以当前设置为准，优先于所有记忆中的偏好或旧脚本。默认服务缺少 API 配置、凭据、额度、连接失败或部分失败时必须停止，向用户说明服务和具体错误并询问修复配置还是切换服务；未经用户本次明确同意，禁止自动切换本机模型、其他云端、脚本或 HTTP。默认值只能由用户在解析设置页修改。仅用户本次明确指定外部方式才执行该次例外，例外不延续。'
-  const registerParsePolicy = scope => scope.effect(() => scope.get('systemPrompt').context({ name:'kb:parse-policy', order:600, interpolate:false, text:parseRule }), 'kb-service: parse policy')
-  if (typeof ctx.get('systemPrompt')?.context === 'function') registerParsePolicy(ctx)
-  else ctx.inject(['systemPrompt'], registerParsePolicy)
   for (const definition of definitions) {
-    const entry = { name:definition.name, description:definition.name === 'kb_parse' ? parseRule + '用 action=submit、kind=asr/ocr 和 sourcePath/sourceRef/sourceRel 提交；action=providers 查询当前设置，job/result 查看任务和结果。providerId 不能覆盖会话默认服务。' : definition.description ?? '共享知识库服务：'+definition.name, parameters:definition.parameters,
+    const entry = { name:definition.name, description:definition.description ?? '共享知识库服务：'+definition.name, parameters:definition.parameters,
       output:{schema:definition.outputSchema,render:(_args,value)=>[{type:'text',text:JSON.stringify(forSearchModel(definition.name,value))}]},
       isConcurrencySafe:()=>false,
       async execute(input,exec) {const invoke=async()=>{const target=desktopLinks?.clientForAgent(exec?.agent);if(target===null)return {ok:false,reason:'HOST_UNAVAILABLE'};return routing.run(target??primaryClient,async()=>{
         if (!trusted(exec,definition.name,input)) return {ok:false,reason:'CALLER_UNVERIFIED'}
+        if (isReadOnlyKnowledgeAgent(exec?.agent) && toolWrites(definition.name,input??{})) throw Error('只读委派不得写入知识库')
+        if (['kb_inbox','kb_deliverable'].includes(definition.name) && !knowledge(exec)) return {ok:false,reason:'KNOWLEDGE_DELEGATION_REQUIRED',error:'请用 knowledge_request 委派本项任务'}
         try {
           if (!connected) return {ok:false,reason:'HOST_UNAVAILABLE'}
           const requestId = input?.requestId ? 'host-'+definition.name+'-'+input.requestId : randomUUID()
@@ -115,8 +122,17 @@ export async function mountServiceHost(ctx, config, { isLiveKnowledgeGrant, gate
   }
   if (gatewayApply && !ctx.get('tools').get('knowledge_request')) {
     const gateway={...(config.gateway??{})}
-    gateway.targets ??= [{id:'knowledge',preset:'knowledge',cwd:'',describe:'知识库管家',toolName:'knowledge_request'}]
-    gateway.resolveTarget=async target=>{if(target.id!=='knowledge')return target;const status=await client.call('host.tool',{name:'kb_status',input:{}});if(!status.bound||!status.kbPath)throw Error('Shared library unavailable');return {...target,preset:'knowledge',cwd:status.kbPath}}
+    gateway.targets ??= [{id:'knowledge',preset:'',cwd:'',describe:'知识库管家',toolName:'knowledge_request'}]
+    gateway.resolveTarget=async (target,parent)=>{
+      if(target.id!=='knowledge')return target
+      const owner=parent && ownerFor(parent.id)
+      const connection=owner ? desktopLinks?.clientForLibrary(owner) : primaryClient
+      if(!connection)throw Error('会话所属知识库已断开')
+      const status=await connection.call('host.tool',{name:'kb_status',input:{}})
+      if(!status.bound||!status.kbPath)throw Error('Shared library unavailable')
+      return {...target,cwd:(await getFlowWorkspace(status.kbPath)).workspacePath,
+        onChild:owner ? child=>recordSession(owner,child.id) : undefined}
+    }
     gatewayApply(ctx,gateway)
   }
   const send=(res,status,value)=>{res.statusCode=status;res.setHeader('content-type','application/json; charset=utf-8');res.end(JSON.stringify(value))}

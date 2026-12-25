@@ -2,9 +2,13 @@
 
 [English](PROJECT-RECORD.en.md) · [简体中文](PROJECT-RECORD.md)
 
-<!-- project-record-version: 3.3.0 -->
+<!-- project-record-version: 3.4.0 -->
 
-**Source versions: plugin 3.3.0 / client 2.0.3 · Updated 2026-12-25.**
+**Source versions: plugin 3.4.0 / client 2.0.3 · Updated 2026-12-25.**
+
+## 2026-12-25 · Plugin 3.4.0 and desktop source
+
+[Plugin 3.4.0](../releases/plugin-3.4.0.en.md) supports regular DSH conversations and on-demand profile search. In desktop source, new conversations use the host default instead of requiring a knowledge preset. The published 2.0.3 installer is unchanged.
 
 ## 2026-12-25 · Plugin 3.3.0 and desktop source
 

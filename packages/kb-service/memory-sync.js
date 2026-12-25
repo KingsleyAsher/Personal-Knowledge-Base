@@ -1,6 +1,7 @@
 /** Memory-only protocol. Never turn an arbitrary knowledge document into memory. */
 const marks=new Set(['记忆','长期记忆','memory','memories']);
 export function isMemoryRecord(file){
+  if(file.private===true)return false;
   if(['withdrawn','retracted','deleted','pending','撤回','已撤回','已替代','历史','待确认'].includes(file.status))return false;
   const marker=v=>marks.has(String(v??'').trim().toLowerCase());
   return marker(file.kind)||marker(file.type)||(file.tags??[]).some(marker)||String(file.path??'').split('/').slice(0,-1).some(marker);

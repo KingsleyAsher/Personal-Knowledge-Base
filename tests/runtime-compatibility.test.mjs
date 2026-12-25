@@ -8,7 +8,7 @@ import { createCore } from '../packages/kb-core/index.js'
 import { startService, libraryIdentity } from '../packages/kb-service/service.js'
 import { connectService } from '../packages/kb-service/client.js'
 import { connectRuntime } from '../packages/kb-service/runtime.js'
-import { canShareRuntime, SERVICE_COMPATIBILITY } from '../packages/kb-service/compatibility.js'
+import { canShareRuntime, SERVICE_COMPATIBILITY, MODEL_POLICY_CAPABILITY } from '../packages/kb-service/compatibility.js'
 
 const supported=['service.health','events.subscribe','workspace.read','workspace.write','host.bridge']
 const health={serviceBuildId:'different-build',supported,compatibility:{...SERVICE_COMPATIBILITY}}
@@ -20,6 +20,9 @@ test('compatible patch builds share by contract, epochs and required methods, no
  assert.equal(canShareRuntime({...health,compatibility:{...health.compatibility,protocolMajor:2}},'local'),false)
  assert.equal(canShareRuntime({...health,compatibility:undefined},'local'),false)
  assert.equal(canShareRuntime(health,'local',['missing.method']),false)
+ assert.equal(canShareRuntime(health,'local',[MODEL_POLICY_CAPABILITY]),false)
+ assert.equal(canShareRuntime({...health,supported:[...supported,'host.modelPolicy.v1']},'local',[MODEL_POLICY_CAPABILITY]),false)
+ assert.equal(canShareRuntime({...health,supported:[...supported,MODEL_POLICY_CAPABILITY]},'local',[MODEL_POLICY_CAPABILITY]),true)
  assert.equal(canShareRuntime({...health,serviceBuildId:'local'},'local',['missing.method']),false)
  for(const serviceBuildId of ['2478adb900c3589b','11e75558a7826483'])assert.equal(canShareRuntime({serviceBuildId,supported},'local',['workspace.read']),true)
  assert.equal(canShareRuntime({serviceBuildId:'11e75558a7826483',supported,compatibility:{...SERVICE_COMPATIBILITY,storageEpoch:2}},'local'),false)

@@ -2,9 +2,15 @@
 
 [English](PROJECT-RECORD.en.md) · [简体中文](PROJECT-RECORD.md)
 
-<!-- project-record-version: 3.3.0 -->
+<!-- project-record-version: 3.4.0 -->
 
-**Plugin 3.3.0 · Desktop client 2.0.3 · 2026-12-25.**
+**Plugin 3.4.0 · Desktop client 2.0.3 · 2026-12-25.**
+
+## 2026-12-25 · Plugin 3.4.0 · Regular conversations and on-demand profile search
+
+- The plugin no longer installs a dedicated `knowledge` preset or syncs skills into the host. It supplies search, citation, note and workflow rules without preloading profiles or library instructions. The model can search when relevant to the user’s background, preferences, experiences or relationships without an explicit search request. In the desktop source, new conversations use the host default unless another preset is selected. The published 2.0.3 installer is unchanged.
+- One short prompt replaces separate instructions. Tool descriptions cover operations, and todo reminders appear only as needed. Ordinary searches include private sections only while private display is enabled. Private `@` questions still require separate authorization, and ordinary note tools cannot write to private sections. Shared connections require a service that supports the new rules. Upgrading from 3.3.0 shows the privacy change until dismissed.
+- New ordinary notes need only a title and body. Edits check the entry ID and revision. Inbox, in-library parsing and deliverable tools use one-shot delegation tied to the actual live host session rather than a preset name. Read-only delegates cannot write through knowledge tools.
 
 ## 2026-12-25 · Plugin 3.3.0 · Related files and automatic index upgrades
 

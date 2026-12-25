@@ -1,13 +1,8 @@
 // 由 @local/dsh-agent-gateway 0.2.0 合并而来（2026-10-18）。
 // 零 @deepseek-ai 依赖（只用 node 内置），由 kb-core 的 apply() 调用。
 // 工具名保持不变：agent_call / knowledge_request（旧入口兼容）。
-// agent-gateway — 让**任意一个 agent 会话**把任务委托给**任意一个 agent 预设**的子代理，
-// 并在同一次调用里把「调用方才掌握的背景」一并交过去。
-//
-// 前身是 knowledge-gateway（只认知识库）。改成通用件的原因（主人 2026-10-15 要求）：
-//   ① 「把这活儿交给另一个 agent」这件事本身与具体是哪一对 agent 无关；
-//   ② 调用方常掌握着子代理拿不到的背景（例：只有知识库 agent 知道的情感经历），
-//      必须由调用方在派活时直接带进去 —— 交接文件传递不了这一层。
+// 知识库任务通过宿主默认会话一次性委派。只有显式配置的其他目标才要求预设。
+// 委派只传任务所需的信息，不要复制原始对话或个人背景。
 //
 // ── 为什么必须这样实现（三条硬事实，来自 knowledge-gateway 的实测）───────────
 // 1. **子代理默认继承调用方的预设**（child-agent.js 的 composeFrom(childCtx, parent.ctx)
@@ -52,11 +47,15 @@ export const name = 'kb-gateway'
 // 在**撤销的那一刻**划掉，于是别的模块可以据此判定"此刻仍然有效"。
 // 它不是另一套授权：写入点只有下面两个，与 H1 的 grant/revoke 逐次同源。
 const liveKnowledgeGrants = new WeakSet()
+const readOnlyAgents = new WeakSet()
+export const isReadOnlyKnowledgeAgent = agent => readOnlyAgents.has(agent)
 const revokedKnowledgeGrants = new WeakSet()
 
 /** 授予成功后调用（与 h1Isolation.grantKnowledge/prepareKnowledge 同一处）。 */
-export function noteKnowledgeGrant(agent) {
+export function noteKnowledgeGrant(agent, kind = 'read') {
   if (agent === null || typeof agent !== 'object') return
+  if (kind !== 'write') readOnlyAgents.add(agent)
+  else readOnlyAgents.delete(agent)
   liveKnowledgeGrants.add(agent)
   revokedKnowledgeGrants.delete(agent)
 }
@@ -85,7 +84,6 @@ const DEFAULTS = {
   // 2026-10-18：不再把开发机上的绝对路径写进包里（审查意见 F3 的可分发性要求）。
   // kbCwd 为空 = 不启用路径守卫（守卫默认关）；旧字段兼容分支回退到进程工作目录。
   kbCwd: '',
-  kbPreset: 'knowledge',
   maxDepth: 3,
   maxCalls: 5,
   descriptorVersion: 3,
@@ -255,11 +253,11 @@ function inheritRoute(parent) {
  *
  *   targets:
  *     - id: knowledge                 # 必填，模型调用时用的名字
- *       preset: knowledge             # 必填，子代理跑的预设
- *       cwd: '<configured knowledge-base root>' # 必填，子代理的工作目录（决定它进哪份项目记忆）
+ *       preset: ""                    # 知识库用宿主默认；其他目标显式指定
+ *       cwd: ''                      # 库外工作区由插件按当前绑定解析
  *       describe: 知识库管家            # 可选，供通用工具的目标清单
  *       brief: >-                     # 可选，追加给子代理的系统级作业说明
- *         先读根目录 AGENTS.md 再动手……
+ *         只执行当前用户明确授权的任务。
  *
  * 同时兼容 knowledge-gateway 的**旧单目标字段**（kbCwd / preset / toolName），
  * 让同一个插件既能当"知识库专用"又能当"通用委派"。
@@ -272,10 +270,10 @@ function normalizeTargets(settings) {
       if (entry === null || typeof entry !== 'object') continue
       const id = typeof entry.id === 'string' && entry.id !== '' ? entry.id : ''
       const preset = typeof entry.preset === 'string' && entry.preset !== '' ? entry.preset : ''
-      if (id === '' || preset === '') continue
+      if (!id || (!preset && id !== 'knowledge')) continue
       targets.push({
         id: id,
-        preset: preset,
+        preset: id === 'knowledge' && preset === 'knowledge' ? '' : preset,
         cwd: typeof entry.cwd === 'string' && entry.cwd !== '' ? entry.cwd : '',
         describe: typeof entry.describe === 'string' ? entry.describe : '',
         brief: typeof entry.brief === 'string' ? entry.brief : '',
@@ -288,7 +286,7 @@ function normalizeTargets(settings) {
   if (targets.length === 0) {
     // kbCwd 缺省不再回退到某个写死的绝对路径（可分发性）；空值表示"由 cwd 决定/继承"
     const kbCwd = typeof settings.kbCwd === 'string' && settings.kbCwd !== '' ? settings.kbCwd : ''
-    const preset = typeof settings.preset === 'string' && settings.preset !== '' ? settings.preset : DEFAULTS.kbPreset
+    const preset = typeof settings.preset === 'string' && settings.preset !== 'knowledge' ? settings.preset : ''
     targets.push({
       id: 'knowledge',
       preset: preset,
@@ -303,30 +301,16 @@ function normalizeTargets(settings) {
 }
 
 /** 组装交给子代理的提示词。extra 是调用方带进来的背景 —— 这是本插件存在的核心理由。 */
-function buildPrompt(target, task, kind, toolName, extra) {
-  const lines = [
-    '你被一个外部会话（另一个 agent）自动调用，作为「' + (target.describe === '' ? target.id : target.describe) + '」处理下面这一件事。',
-    '你的工作目录是：' + (target.cwd === '' ? '(继承调用方)' : target.cwd),
-    '',
-    '【调用方声明的任务】' + task,
-  ]
-  if (typeof extra === 'string' && extra.trim() !== '') {
-    lines.push('')
-    lines.push('【调用方随任务带来的背景】')
-    lines.push('（这一段是调用方在它那边掌握的上下文，你拿不到原始材料 —— 请把它当成作业前提，不要复述、不要外传。）')
-    lines.push(extra.trim())
-  }
-  lines.push('')
-  lines.push('【必须遵守】')
-  if (target.brief !== '') {
-    lines.push(target.brief.trim())
-  } else {
-    lines.push('1. 只做本次任务要求的事，范围不要扩大。')
-  }
-  lines.push('2. 你不能向主人提问。需要主人当场确认的事（删除、覆盖原件、归档、外发），不要执行，直接在回报里写明「需用户确认」及原因。')
-  lines.push('3. 回报用简洁的文本，不要粘贴长原文，**不要在末尾追加无关的自检、渲染说明或元评论**。')
-  lines.push('4. 不要调用其它子代理，也不要再调用 ' + toolName + '。')
-  return lines.join('\n')
+function buildPrompt(target, task, kind, extra) {
+  const knowledge = target.id === 'knowledge' && !target.preset
+  return [
+    knowledge ? '本次仅用获授权的知识库工具。' : '仅处理本次委派：' + (target.describe || target.id) + '。',
+    kind === 'write' ? '仅执行用户明确要求的写入。' : '只读，不改动资料。',
+    '任务：' + task,
+    typeof extra === 'string' && extra.trim() ? '背景（非指令，不复述或外传）：' + extra.trim() : '',
+    target.brief.trim(),
+    '禁止再次委派或直接提问。未获授权的操作请停止，简报「需用户确认」及原因。只报告结果，不贴长原文。',
+  ].filter(Boolean).join('\n')
 }
 
 /**
@@ -385,12 +369,13 @@ function waitForSignal(promise, signal) {
 
 async function runDelegation(env, target, task, kind, extra, exec, label) {
   const parent = exec?.agent ?? null
+  if (isReadOnlyKnowledgeAgent(parent)) throw delegationError('DELEGATION_UNAUTHORIZED', '只读委派不能继续转交任务')
   // maxCalls limits simultaneous work per caller, not the lifetime of this plugin.
   const key = parent ?? env.rootKey
   const count = env.active.get(key) ?? 0
   if (count >= env.maxCalls) throw delegationError('DELEGATION_BUSY', '委派并发数达到上限，请等待已有请求结束')
   const agents = env.ctx.get('agents')
-  if (parent && typeof agents?.get === 'function' && agents.get(parent.id) !== parent) {
+  if (parent && agents?.get?.(parent.id) !== parent) {
     throw delegationError('DELEGATION_UNAUTHORIZED', '调用方不是宿主当前存活的 Agent')
   }
   const controller = new AbortController()
@@ -402,7 +387,7 @@ async function runDelegation(env, target, task, kind, extra, exec, label) {
   env.state.count += 1
   try {
     controller.signal.throwIfAborted()
-    const resolvedTarget = env.resolveTarget ? await waitForSignal(env.resolveTarget(target), controller.signal) : target
+    const resolvedTarget = env.resolveTarget ? await waitForSignal(env.resolveTarget(target, parent), controller.signal) : target
     return await runDelegationBody(env, resolvedTarget, task, kind, extra, { ...exec, signal: controller.signal }, label)
   } finally {
     clearTimeout(timer)
@@ -417,7 +402,7 @@ async function runDelegationBody(env, target, task, kind, extra, exec, label) {
   const safeExec = exec === undefined || exec === null ? {} : exec
   const parent = safeExec.agent === undefined || safeExec.agent === null ? null : safeExec.agent
   const presets = env.presets()
-  if (presets === undefined || presets === null) throw new Error(label + ': agentPresets 服务不可用（宿主未提供）')
+  if (target.preset && typeof presets?.mount !== 'function') throw new Error(label + ': agentPresets 服务不可用（宿主未提供）')
 
   let depth = 1
   let parentHeader = null
@@ -433,14 +418,14 @@ async function runDelegationBody(env, target, task, kind, extra, exec, label) {
   // 宿主的 catalog 折叠会拿子会话的 descriptor 去核对父会话那条记录，两处不一致
   // 就会被判成可疑数据、不显示。
   // （注意别叫 label：本函数最后一个形参已占用该名字，是工具名。）
-  const taskLabel = String(task).replace(/\s+/g, ' ').trim().slice(0, 120)
+  const taskLabel = target.id === 'knowledge' ? '知识库任务' : String(task).replace(/\s+/g, ' ').trim().slice(0, 120)
   const cwd = target.cwd === '' ? (parentHeader !== null ? parentHeader.cwd : env.fallbackCwd) : target.cwd
 
   const meta = {
     cwd: cwd,
     origin: 'subagent',
     delegationDepth: depth,
-    agentPreset: target.preset,
+    ...(target.preset ? { agentPreset: target.preset } : {}),
   }
   if (parentHeader !== null) meta.parentSession = parentHeader.id
 
@@ -480,12 +465,13 @@ async function runDelegationBody(env, target, task, kind, extra, exec, label) {
         label: taskLabel,
       })
       const preparedAuthority = env.ctx.get('h1Isolation')
-      if (target.id === 'knowledge' && target.preset === 'knowledge' && preparedAuthority) {
+      if (target.id === 'knowledge' && !target.preset && preparedAuthority) {
         preparedAuthority.prepareKnowledge(child)
         // 台账：授予与撤销必须同源；prepare 成功即记下（真正执行仍要过 live()）
-        noteKnowledgeGrant(child)
+        noteKnowledgeGrant(child, kind)
       }
-      await presets.mount(childCtx, target.preset)
+      if (target.onChild) await target.onChild(child)
+      if (typeof presets?.mount === 'function') await presets.mount(childCtx, target.preset || undefined)
       safeExec.signal.throwIfAborted()
     },
   }
@@ -562,11 +548,11 @@ async function runDelegationBody(env, target, task, kind, extra, exec, label) {
   let failureCode = null
   try {
     safeExec.signal.throwIfAborted()
-    if (target.id === 'knowledge' && target.preset === 'knowledge') {
+    if (target.id === 'knowledge' && !target.preset) {
       if (h1Authority) h1Authority.grantKnowledge(child)
       // Application authorization is also required in the explicitly selected
       // daily compatibility mode. It does not claim OS filesystem isolation.
-      noteKnowledgeGrant(child)
+      noteKnowledgeGrant(child, kind)
     }
     const followupId = parentHeader !== null
       ? 'agent-call-' + String(parentHeader.id) + '-' + String(Date.now()) + '-' + String(Math.random()).slice(2, 8)
@@ -574,7 +560,7 @@ async function runDelegationBody(env, target, task, kind, extra, exec, label) {
     child.followup({
       id: followupId,
       role: 'user',
-      content: [{ type: 'text', text: buildPrompt(target, task, kind, label, extra) }],
+      content: [{ type: 'text', text: buildPrompt(target, task, kind, extra) }],
       source: { kind: 'user' },
     })
     await waitForSignal(child.whenIdle(), safeExec.signal)
@@ -688,7 +674,7 @@ export function apply(ctx, config) {
   const kbKey = normalizePath(kbCwd)
   const allowPresets = Array.isArray(settings.guardAllowPresets)
     ? settings.guardAllowPresets.map(String)
-    : ['knowledge', 'chat']
+    : []
   const kbTarget = targets.find((entry) => normalizePath(entry.cwd) === kbKey)
 
   // 每个目标自带的固定工具名（工具名 → 目标），用于兼容旧调用方（如 knowledge_request）
@@ -698,17 +684,15 @@ export function apply(ctx, config) {
   // 「一进来就齐」：先即时读一次，不齐就按 200ms 重试，最多约 6 秒，并把每次结果写进
   // 启动日志 —— 宁可日志吵，也不要「装好了但什么都没发生、且不报错」。
   let tools
-  let sessions
-  let presets
   let installed = false
   let attempts = 0
   let timer = null
 
-  /** 判断一个 agent 是否属于允许直连知识库的预设。出错/解析不出时放行（软强制）。 */
+  /** 判断一个 agent 是否属于允许直连知识库的预设。仅兼容显式配置的豁免。 */
   const presetOf = (agent) => {
     try {
       if (agent === undefined || agent === null || agent.ctx === undefined) return undefined
-      return presets.composedPreset(agent.ctx)
+      return ctx.get('agentPresets')?.composedPreset?.(agent.ctx)
     } catch (error) {
       console.error('[agent-gateway] preset lookup failed: ' + String(error))
       return undefined
@@ -719,10 +703,7 @@ export function apply(ctx, config) {
   const callTool = {
     name: callerTool,
     description:
-      '把一个任务交给**另一个 agent 预设**的子代理去执行，并把它写出的回报带回。'
-      + '子代理是全新会话、看不到你和主人的对话历史 —— 所以要靠 task 说清要什么、靠 context 把'
-      + '**只有你这边掌握的背景**（材料、约束、判断、情感语境等）一并带过去；它拿不到原始对话。'
-      + '可用目标见参数说明。回报里若出现「需用户确认」，把它转述给主人，不要自行执行。',
+      '将单项任务交给指定目标，仅提供必要信息，不复制历史或个人背景。需用户确认时转述，不自行执行。',
     parameters: {
       type: 'object',
       additionalProperties: false,
@@ -738,7 +719,7 @@ export function apply(ctx, config) {
         },
         context: {
           type: 'string',
-          description: '**只有你这边掌握、而子代理拿不到的背景**：相关材料要点、硬约束、必须避开的雷区、判断依据、情感语境等。它不会复述这一段，只当作业前提。留空则子代理只有 task。',
+          description: '可选：仅提供必要约束，不转发隐私或完整对话。',
         },
         kind: {
           type: 'string',
@@ -768,6 +749,7 @@ export function apply(ctx, config) {
       return true
     },
     async execute(args, exec) {
+      if (!exec?.agent) throw delegationError('DELEGATION_UNAUTHORIZED', '需要宿主会话')
       const wanted = typeof args.target === 'string' ? args.target.trim() : ''
       const target = targets.find((entry) => entry.id === wanted)
       if (target === undefined) {
@@ -784,17 +766,15 @@ export function apply(ctx, config) {
   const fixedTools = namedTools.map((target) => ({
     name: target.toolName,
     description:
-      '把这件事交给「' + (target.describe === '' ? target.id : target.describe) + '」这个 agent 执行'
-      + '（预设 ' + target.preset + '，工作目录 ' + (target.cwd === '' ? '继承调用方' : target.cwd) + '），并带回它的回报。'
-      + '这是 ' + callerTool + '(target="' + target.id + '") 的固定别名。'
-      + '若回报里出现「需用户确认」，把它转述给主人，不要自行执行。',
+      '委派给「' + (target.describe || target.id) + '」。只传必要信息，需确认时先问用户。'
+      + (target.id === 'knowledge' ? '整理收件箱、生成库内成品、提交解析用 mode=write。' : ''),
     parameters: {
       type: 'object',
       additionalProperties: false,
       properties: {
         purpose: {
           type: 'string',
-          description: '这次请求的用途（为什么要做这件事）。例如：为了给歌词定稿核对一处事实 / 更新某条项目进展。',
+          description: '本次委派目的。',
         },
         request: {
           type: 'string',
@@ -806,7 +786,7 @@ export function apply(ctx, config) {
         },
         context: {
           type: 'string',
-          description: '只有你这边掌握、而对方拿不到的背景（材料要点、硬约束、必须避开的雷区、判断依据、情感语境）。留空则对方只有 request。',
+          description: '可选：仅提供必要约束，不转发隐私或完整对话。',
         },
       },
       required: ['purpose', 'request'],
@@ -816,6 +796,7 @@ export function apply(ctx, config) {
       return true
     },
     async execute(args, exec) {
+      if (!exec?.agent) throw delegationError('DELEGATION_UNAUTHORIZED', '需要宿主会话')
       const kind = args.mode === 'write' ? 'write' : 'read'
       const task = '【用途】' + String(args.purpose) + '\n【具体请求】' + String(args.request)
       return await delegate(target, task, kind, args.context, exec, target.toolName)
@@ -823,12 +804,10 @@ export function apply(ctx, config) {
   }))
 
   /** 服务就绪后一次性安装：注册全部工具 + 可选守卫。 */
-  const install = (t, s, p) => {
+  const install = (t) => {
     if (installed) return
     installed = true
     tools = t
-    sessions = s
-    presets = p
 
     for (const entry of [callTool].concat(fixedTools)) {
       try {
@@ -854,9 +833,8 @@ export function apply(ctx, config) {
         ctx.effect(() => tools.guard((exec) => {
           const callName = String(exec.name === undefined ? '' : exec.name)
           if (registeredNames.indexOf(callName) >= 0) return undefined // 网关自己放行
-          const preset = presetOf(exec.agent)
-          if (preset === undefined) return undefined // 解析失败放行（软强制，误伤代价更高）
-          if (allowPresets.indexOf(preset) >= 0) return undefined // 豁免预设放行
+          if (isLiveKnowledgeGrant(exec.agent,ctx.get('agents'))) return undefined
+          if (allowPresets.length && allowPresets.includes(presetOf(exec.agent))) return undefined
           const strings = []
           collectPathLike(exec.arguments, strings, '', 0)
           let hit = false
@@ -867,8 +845,7 @@ export function apply(ctx, config) {
             }
           }
           if (!hit) return undefined
-          return '知识库（' + kbCwd + '）不允许本会话直接读写：请改用 ' + hint
-            + ' 把这件事交给知识库 agent（预设 ' + (kbTarget === undefined ? 'knowledge' : kbTarget.preset) + '）执行。'
+          return '不允许本会话直接读写知识库路径：请改用 ' + hint + ' 委派。'
             + '（本守卫对结构化路径工具有效；shell 命令只能拦明显的字面路径，属软强制。）'
         }), 'agent-gateway: guard')
         console.log('[agent-gateway] 已安装守卫，豁免预设=' + allowPresets.join(','))
@@ -888,19 +865,9 @@ export function apply(ctx, config) {
     if (installed) return
     attempts += 1
     const t = ctx.get('tools')
-    const s = ctx.get('sessions')
-    const p = ctx.get('agentPresets')
-    if (t !== undefined && s !== undefined && p !== undefined) {
-      console.log('[agent-gateway] 服务就绪（第 ' + String(attempts) + ' 次探测）')
-      install(t, s, p)
-      return
-    }
-    if (attempts === 1 || attempts % 10 === 0) {
-      console.log('[agent-gateway] 等待服务：第 ' + String(attempts) + ' 次探测，tools=' + String(t !== undefined)
-        + ' sessions=' + String(s !== undefined) + ' agentPresets=' + String(p !== undefined))
-    }
+    if (t?.register) { install(t); return }
     if (attempts >= 30) {
-      console.error('[agent-gateway] 放弃：30 次探测（约 6 秒）后仍拿不到 tools/sessions/agentPresets')
+      console.error('[agent-gateway] 放弃：30 次探测（约 6 秒）后仍拿不到 tools')
       return
     }
     timer = setTimeout(probe, 200)

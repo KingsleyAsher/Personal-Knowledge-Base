@@ -35,7 +35,7 @@ export function createDshHostPort({ctx,workspace,libraryRoot,send,ownsSession=()
   try{for(let i=0;i<12;i++){const next=await iterator.next();if(next.done)break;if(next.value.type==='snapshot'){const frame=chatHistoryFrame(withTurnState(sessionId,next.value));snapshots.set(sessionId,frame);return frame;}}throw Error('未收到 DSH 会话快照');}
   finally{clearTimeout(timer);abort.abort();void iterator.return?.().catch(()=>{});}
  }
- async function create(requestId,preset='knowledge'){const result=await assertReady().create({workspaceId:workspace.workspaceId,agentPreset:preset,...(requestId?{sessionId:requestId}:{})});await onSessionCreated(result.sessionId);created.add(result.sessionId);return result;}
+ async function create(requestId,preset){const result=await assertReady().create({workspaceId:workspace.workspaceId,...(preset && preset!=='knowledge' && preset!=='@host-default'?{agentPreset:preset}:{}),...(requestId?{sessionId:requestId}:{})});await onSessionCreated(result.sessionId);created.add(result.sessionId);return result;}
  async function select(sessionId,execution){if(execution?.provider&&execution?.model)return controller().selectModel({sessionId,provider:execution.provider,model:execution.model,...(execution.reasoningEffort?{reasoningEffort:execution.reasoningEffort}:{})});}
  async function prompt(sessionId,text,requestId,references=[]){
   const content=[{type:'text',text}];let size=0;
@@ -127,7 +127,7 @@ export function createDshHostPort({ctx,workspace,libraryRoot,send,ownsSession=()
    if(method==='flow.delegate'){
     const checkCanceled=()=>{if(canceled.has(taskId))throw Object.assign(Error('流程已取消'),{code:'CANCELED'});};checkCanceled();const result=await create(taskId);checkCanceled();await select(result.sessionId,a.execution);checkCanceled();await prompt(result.sessionId,a.task,taskId);
     const resolved=await c.resolveAgent(result.sessionId);if(resolved.error)throw resolved.error;await resolved.agent.whenIdle();checkCanceled();const s=await snapshot(result.sessionId,100);
-    const answers=s.records.filter(r=>r.event?.type==='assistant/message').map(r=>textParts(r.event.data?.message?.content));return {answer:answers.join('\n'),target:'knowledge',preset:'knowledge',subagentId:result.sessionId,kind:a.kind};
+    const answers=s.records.filter(r=>r.event?.type==='assistant/message').map(r=>textParts(r.event.data?.message?.content));return {answer:answers.join('\n'),target:'knowledge',preset:resolved.agent.session?.header?.agentPreset??'',subagentId:result.sessionId,kind:a.kind};
    }
    throw Object.assign(Error('DSH 不支持此接口'),{code:'CAPABILITY_UNSUPPORTED'});
   },
