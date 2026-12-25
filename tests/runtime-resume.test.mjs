@@ -1,3 +1,4 @@
+import {prepareWhenIdle} from './prepare-when-idle.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import path from 'node:path'
@@ -11,7 +12,7 @@ test('a quiesced runtime resumes the retained package after a failed update', {s
   const core=createCore({stateDir:path.join(root,'embedded')});await core.bind(library,{confirmInit:true});await writeFile(path.join(library,'.desktop-preview.json'),JSON.stringify({schemaVersion:1,synthetic:true}))
   const runtime=await connectRuntime({library,home:path.join(root,'services'),python:'python',kind:'desktop',candidateRoot:root})
   try{
-    const before=await runtime.client.call('service.health');await runtime.prepareUpgrade();await runtime.resume()
+    const before=await runtime.client.call('service.health');await prepareWhenIdle(()=>runtime.prepareUpgrade());await runtime.resume()
     const after=await runtime.client.call('service.health');assert.equal(after.active,true);assert.notEqual(after.bootId,before.bootId)
   }finally{try{await runtime.client.call('service.shutdown')}catch{}await runtime.close();core.dispose?.()}
 })
@@ -36,7 +37,7 @@ test('DSH handoff waits for a queued job, then drains with an idle desktop conne
     assert.equal((await peer.call('service.health')).bootId,bootId)
     await unlink(job)
     await old.withUpdateLock(async()=>{
-      await old.prepareUpgrade()
+      await prepareWhenIdle(()=>old.prepareUpgrade())
       await access(path.join(dir,'launch.lock'))
       assert.equal(JSON.parse(await readFile(path.join(dir,'last-close.json'),'utf8')).clean,true)
       await assert.rejects(access(path.join(library,'.kbmeta/service-owner.json')),{code:'ENOENT'})

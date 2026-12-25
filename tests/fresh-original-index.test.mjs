@@ -1,3 +1,4 @@
+import {prepareWhenIdle} from './prepare-when-idle.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import os from 'node:os'
@@ -89,7 +90,8 @@ for(const pluginFirst of [false,true])test((pluginFirst?'plugin':'client')+' fir
     await call(desktop.client,{op:'architecture.classify',path:'原件归档/原件.md',category:'客户端/独立'},true)
     assert.equal((await desktop.client.call('desktop.preview',{path:'原件归档/原件.md'})).file.category,'客户端/独立')
     for(let i=0;i<40&&(await desktop.client.call('service.health')).connections>1;i++)await new Promise(r=>setTimeout(r,50))
-    const receipt=await desktop.client.call('service.prepareUpgrade')
+    assert.equal((await desktop.client.call('service.health')).connections,1)
+    const receipt=await prepareWhenIdle(()=>desktop.client.call('service.prepareUpgrade'))
     for(let i=0;i<100;i++){
       try{process.kill(receipt.pid,0)}catch(e){if(e.code==='ESRCH')break;throw e}
       if(i===99)throw Error('isolated service did not exit before cleanup')
