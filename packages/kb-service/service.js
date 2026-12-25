@@ -12,7 +12,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { createEmbeddedKernel, createIndexMaintenance, VERSION as KERNEL_VERSION } from '../kb-core/index.js'
 import { safePath, relativePath, DEFAULT_PREFERENCES } from '../kb-core/src/workbench-state.js'
 import { fileRole } from '../kb-core/src/workbench-files.js'
-import { validateCall, validate, HELLO, METHODS, authorize, ERRORS } from '../kb-contracts/index.js'
+import { validateCall, validate, HELLO, METHODS, authorize, ERRORS, MAX_FRAME_BYTES } from '../kb-contracts/index.js'
 import { canonicalCall } from '../kb-contracts/index.js'
 import { atomic, bytes, hash, readJson, native, serialQueue, error } from './io.js'
 import { createAuthorization, nonce, proof, sameProof } from './auth.js'
@@ -49,7 +49,7 @@ export async function startService({ library, privateDir, python, sources = {}, 
   }
   const phase4=['workspace.read','workspace.write','providers.get','providers.source','providers.syncPlugin','host.bridge','dsh.status',...Object.keys(METHODS).filter(m=>m.startsWith('dsh.'))]
   const supported=[...SUPPORTED,...phase4,...Object.keys(DESKTOP_METHODS)]
-  let desktopFiles,inboxJobs,vectorProfiles,broker,engines,toolRouter,unsubscribe,pendingEvent,clipper,legacyPorts,memoryChannel,desktopPrivateDirs=DEFAULT_PRIVATE_DIRS,desktopCatalog=null,desktopShowPrivate=false
+  let desktopFiles,inboxJobs,vectorProfiles,broker,engines,toolRouter,unsubscribe,pendingEvent,clipper,legacyPorts,memoryChannel
   const location = await libraryIdentity(library), { root, kbId, instanceId } = location, identity = { kbId, instanceId }
   privateDir = path.resolve(privateDir)
   const relativePrivate = path.relative(root,privateDir)
@@ -98,9 +98,14 @@ export async function startService({ library, privateDir, python, sources = {}, 
       })
     } catch { fileWatcher = null }
   }
-  let bridge, kernel, maintenance, automaticTimer, closing = false, closePromise, ready = false, sequence = 0, timer
+  let bridge, kernel, maintenance, automaticTimer, indexUpgrade, closing = false, closePromise, ready = false, sequence = 0, timer
   const queue = serialQueue(), connections = new Map(), contexts = new AsyncLocalStorage(), ring = []
-  const send = (id, frame) => { if (bridge?.stdin.writable) {const payload=JSON.stringify({ id, frame })+'\n'; if(Buffer.byteLength(JSON.stringify(frame))>1048576) throw error('BAD_REQUEST','Response exceeds frame limit'); bridge.stdin.write(payload)}  }
+  const send = (id, frame) => {
+    if (!bridge?.stdin.writable) return
+    const json = JSON.stringify(frame)
+    if (Buffer.byteLength(json) + 1 > MAX_FRAME_BYTES) throw error('BAD_REQUEST','Response exceeds frame limit')
+    bridge.stdin.write(`{"id":${JSON.stringify(id)},"frame":${json}}\n`)
+  }
   // DSH exits stop the host process at once, leaving a detached service alive.
   // A host-adapter connection that vanishes therefore means the host is gone,
   // not that it will reconnect: follow it down instead of waiting out idleMs.
@@ -129,9 +134,11 @@ export async function startService({ library, privateDir, python, sources = {}, 
   }
   const requireActive = async () => { if (!await active()) throw error('RECOVERY_REQUIRED', 'Finish migration or recovery before shared operations') }
   const currentGrant = () => auth.get(contexts.getStore().grantId)
-  const policyVersion = async () => {
+  const policyVersion = async (captureDisplay = false) => {
     if (!await active()) return 'migration-required'
-    return kernel.workbench.libraryState.versionOf(await kernel.workbench.libraryState.binding(kbId))
+    const b = await kernel.workbench.libraryState.binding(kbId)
+    if (captureDisplay) contexts.getStore().display = { privateDirs: b.preferences.showPrivate ? [] : b.privateDirs, catalog: b.fileCatalog, showPrivate: b.preferences.showPrivate }
+    return kernel.workbench.libraryState.versionOf(b)
   }
   const stillAuthorized = () => { const row = currentGrant(); if (closing) throw error('HOST_UNAVAILABLE'); return row }
   let announcedPolicy=null;
@@ -147,6 +154,7 @@ export async function startService({ library, privateDir, python, sources = {}, 
     closing = true
     clearTimeout(adapterExitTimer);adapterExitTimer=null
     closePromise = queue(async () => {
+      await indexUpgrade
       fileWatcher?.close();fileWatcher = null;clearTimeout(fileEventTimer);await clipper?.close();clearInterval(timer);clearInterval(automaticTimer);clearTimeout(pendingEvent);unsubscribe?.();broker?.dispose();engines?.dispose();maintenance?.dispose();kernel?.dispose();
       if(bridge && bridge.exitCode===null){
         await new Promise((resolve,reject)=>{const timeout=setTimeout(()=>reject(error('STATE_BUSY','Python helper has not exited')),10000);bridge.once('exit',()=>{clearTimeout(timeout);resolve()});bridge.stdin.end()})
@@ -166,6 +174,7 @@ export async function startService({ library, privateDir, python, sources = {}, 
     return { rel, absolute: await safePath(root, rel), b }
   }
   async function workspaceOperation(operation,mutation,caller,operationId){
+    if(['retrieval.rebuild-local','retrieval.save-key'].includes(operation?.op)&&!caller.access.includes('admin'))throw error('FORBIDDEN')
     if(operation?.op?.startsWith('upgrade.framework-')||operation?.op?.startsWith('architecture.')){
       if(!caller.access.includes('admin'))throw error('FORBIDDEN','旧库框架迁移仅供用户设置使用');
       if(operation.expectedKbId!==kbId)throw error('BINDING_CHANGED','知识库身份已改变，请重新预览');
@@ -178,7 +187,7 @@ export async function startService({ library, privateDir, python, sources = {}, 
     if(['overview','files','dirs','index-maintenance.status','index-maintenance.configure','index-snapshots','index-rebuild','setup','bind','probe-folder'].includes(operation.op))return legacyPorts(operation)
     if(operation.op==='index.policy.get')return {ok:true,...readIndexPolicy(root)}
     const result=await kernel.dispatch({...operation,expectedKbId:kbId})
-    if(operation.op==='retrieval.save'&&vectorProfiles.profile(contexts.getStore()?.kind)==='plugin')await vectorProfiles.markPlugin()
+    if(['retrieval.save','retrieval.save-key'].includes(operation.op)&&vectorProfiles.profile(contexts.getStore()?.kind)==='plugin')await vectorProfiles.markPlugin()
     return result
   }
   async function route(call, connection) {
@@ -192,7 +201,7 @@ export async function startService({ library, privateDir, python, sources = {}, 
       upgradeDraining=true
       try {
         const inboxBusy = ['pending','launching','running'].includes(inboxJobs?.status()?.task?.state)
-        if (heavyReads || inboxBusy || await engines.upgradeBusy() || broker?.status().busy || kernel.workbench.activeTasks.size || kernel.workbench.backups.running.size) {
+        if (indexUpgrade || heavyReads || inboxBusy || await engines.upgradeBusy() || broker?.status().busy || kernel.workbench.activeTasks.size || kernel.workbench.backups.running.size) {
           throw error('STATE_BUSY','知识库还有任务，完成后可继续安全更新')
         }
       } catch (e) { upgradeDraining=false; throw e }
@@ -215,9 +224,9 @@ export async function startService({ library, privateDir, python, sources = {}, 
       if(a.planId==='fresh'&&a.quiescent===true&&await active())return {committed:true,alreadyActive:true,sourcesPreserved:true}
       const conf = await kernel.core.getConfig()
       const result = await migration.commit({ ...a, ownerToken, instanceId, freshPolicy: { schemaVersion: 1, revision: 0, categories: conf.categories, privateDirs: conf.privateDirs ?? DEFAULT_PRIVATE_DIRS, excludeFromSearch: conf.excludeFromSearch, preferences: DEFAULT_PREFERENCES } })
-      await applySharedPolicy(); startMaintenance();await engines?.recover(); return result
+      await applySharedPolicy(); startMaintenance();await engines?.recover();scheduleIndexUpgrade(); return result
     }
-    if (call.method === 'migration.recover') { maintenance?.dispose(); maintenance = null; const r = await migration.recover(a.direction); if (await active()) { await applySharedPolicy(); startMaintenance() }; return r }
+    if (call.method === 'migration.recover') { maintenance?.dispose(); maintenance = null; const r = await migration.recover(a.direction); if (await active()) { await applySharedPolicy(); startMaintenance();scheduleIndexUpgrade() }; return r }
     if (call.method === 'operation.status') {
       const row = await readJson(operationFile(caller.id, a.requestId), null)
       return row ? { state: row.state, result: row.state === 'committed' ? row.result : null, error: row.error ?? null } : { state: 'not-found' }
@@ -256,11 +265,23 @@ export async function startService({ library, privateDir, python, sources = {}, 
     if(call.method==='providers.get')return {...vectorProfiles.info(),retrieval:await kernel.dispatch({op:'retrieval.get',expectedKbId:kbId,lightweight:true})}
     if(call.method==='providers.source')return vectorProfiles.choose(a)
     if(call.method==='providers.syncPlugin')return vectorProfiles.sync(a)
+    if (call.method === 'workspace.read' && a.operation?.op === 'search.list' && a.operation.includeDesktopMetadata === true) {
+      const result = await workspaceOperation(a.operation, false, caller)
+      const items = []
+      // Same path and visibility checks as desktop.stat, with no per-hit RPC.
+      for (let i = 0; i < result.items.length; i += 8) {
+        const batch = await Promise.all(result.items.slice(i, i + 8).map(async row => {
+          try {
+            const file = await desktopFiles.call('desktop.stat', { path: row.path }, caller.id)
+            return { ...file, snippet: row.snippet, score: row.score }
+          } catch (e) { if (!['NOT_FOUND', 'ENOENT', 'FORBIDDEN'].includes(e.code)) throw e }
+        }))
+        items.push(...batch.filter(Boolean))
+      }
+      return { ...result, items, desktopMetadata: true }
+    }
     if(call.method==='workspace.read'||call.method==='workspace.write')return workspaceOperation(a.operation,call.method==='workspace.write',caller,call.operationId??call.requestId)
     if (call.method.startsWith('desktop.') && desktopFiles) {
-      const display=await kernel.workbench.libraryState.binding(kbId)
-      desktopPrivateDirs=display.preferences.showPrivate?[]:display.privateDirs
-      desktopCatalog=display.fileCatalog;desktopShowPrivate=display.preferences.showPrivate
       const result = await desktopFiles.call(call.method, a, caller.id, call.operationId)
       if(call.method==='desktop.restoreState'&&!result.alreadyApplied)await applySharedPolicy()
       return result
@@ -349,7 +370,9 @@ export async function startService({ library, privateDir, python, sources = {}, 
     validateCall(call)
     if(upgradeDraining && call.method!=='service.health')throw error('STATE_BUSY','知识库正在安全交接')
     if ((await libraryIdentity(root)).instanceId !== instanceId) throw error('BINDING_CHANGED','Library directory identity changed')
-    const grant = auth.get(connection.grantId), policy = await policyVersion()
+    const needsDisplay = call.method.startsWith('desktop.') || call.method === 'dsh.prompt' ||
+      (call.method === 'workspace.read' && call.args.operation?.includeDesktopMetadata === true)
+    const grant = auth.get(connection.grantId), policy = await policyVersion(needsDisplay)
     // Exact duplicate lookup is permitted after a policy-changing operation; never before grant checks.
     const chatScope=call.method.startsWith('dsh.')&&call.method!=='dsh.status'?broker.scope(call.args.hostInstanceId):{workspaces:[],sessions:[]}
     authorize({...call,policyVersion:policy},{...grant,policyVersion:policy,...chatScope},supported)
@@ -423,9 +446,20 @@ export async function startService({ library, privateDir, python, sources = {}, 
     const conf = await kernel.core.getConfig()
     const changed = await kernel.core.setConfig({ categories: policy.categories ?? conf.categories, privateDirs: policy.privateDirs ?? conf.privateDirs ?? DEFAULT_PRIVATE_DIRS, excludeFromSearch: policy.excludeFromSearch ?? conf.excludeFromSearch, autoIndex: policy.autoIndex??conf.autoIndex??true }); if (!changed.ok) throw error('RECOVERY_REQUIRED', changed.reason)
   }
+  function scheduleIndexUpgrade() {
+    // Start after the activation write commits. The core guards publication
+    // with its own locks and revision checks; a large scan must not hold up
+    // connection handshakes or normal reads in the service queue.
+    void queue(async()=>{
+      if(closing || upgradeDraining || indexUpgrade || !await active())return
+      indexUpgrade = kernel.workbench.runIndexUpgrade()
+        .catch(e=>console.warn('[kb-service] index upgrade: '+String(e.code??'failed')))
+        .finally(()=>{indexUpgrade=null})
+    }).catch(e=>console.warn('[kb-service] index activation: '+String(e.code??'failed')))
+  }
   function startMaintenance() {
     if (!maintenance) maintenance = createIndexMaintenance({ getCore: () => ({ ...kernel.core, maintainIndex: args => queue(async () => closing || !await active() ? { ok: false, reason: 'service-inactive' } : kernel.core.maintainIndex(args)) }), onChange: result => {if(result.indexWritten)kernel.workbench.invalidateBrowse();void queue(()=>event({indexOnly:true}))}, resources: kernel.workbench.resources })
-    if(!automaticTimer){automaticTimer=setInterval(()=>{void queue(async()=>{if(closing||!await active())return;const before=hash(await bytes(path.join(root,'.kbmeta/shared-state.json')));await kernel.workbench.runAutomatic();if(before!==hash(await bytes(path.join(root,'.kbmeta/shared-state.json')))){writeSequence++;await atomic(path.join(privateDir,'sequence.json'),{value:writeSequence});await event(fileWatcher?{stateOnly:true}:{});}}).catch(e=>console.warn('[kb-service] automatic maintenance: '+String(e.code??'failed')));},60000);automaticTimer.unref?.()}
+    if(!automaticTimer){automaticTimer=setInterval(()=>{void queue(async()=>{if(closing||indexUpgrade||!await active())return;const before=hash(await bytes(path.join(root,'.kbmeta/shared-state.json')));await kernel.workbench.runAutomatic();if(before!==hash(await bytes(path.join(root,'.kbmeta/shared-state.json')))){writeSequence++;await atomic(path.join(privateDir,'sequence.json'),{value:writeSequence});await event(fileWatcher?{stateOnly:true}:{});}}).catch(e=>console.warn('[kb-service] automatic maintenance: '+String(e.code??'failed')));},60000);automaticTimer.unref?.()}
   }
   try {
     // Service state is wholly separate from all existing DSH profile directories.
@@ -452,7 +486,10 @@ export async function startService({ library, privateDir, python, sources = {}, 
     inboxJobs=await createInboxJobs({privateDir,connected:owner=>{const c=connections.get(owner);if(!c?.authenticated)return false;try{auth.get(c.grantId);return true}catch{return false}},list:async()=>{
       const files=[];for(let offset=0;;offset+=500){const r=await kernel.dispatch({op:'inbox.list',expectedKbId:kbId,offset,limit:500});files.push(...r.items);if(r.items.length<500)break;if(files.length>=5000)throw error('BAD_REQUEST','单次整理最多 5000 份待整理资料');}return files;
     }})
-    desktopFiles=await createDesktopFiles({root,privateDir,desktopRoot:desktopRoot??path.dirname(root),candidateOnly:!!desktopRoot,core: kernel.core, getPrivateDirs: () => desktopPrivateDirs,getCatalog:()=>desktopCatalog,showPrivate:()=>desktopShowPrivate,
+    desktopFiles=await createDesktopFiles({root,privateDir,desktopRoot:desktopRoot??path.dirname(root),candidateOnly:!!desktopRoot,core: kernel.core,
+      getPrivateDirs:()=>contexts.getStore()?.display?.privateDirs ?? DEFAULT_PRIVATE_DIRS,
+      getCatalog:()=>contexts.getStore()?.display?.catalog ?? null,
+      showPrivate:()=>contexts.getStore()?.display?.showPrivate ?? false,
       withLock: async fn => { const result = await kernel.core._internal.withMutationLock(root, fn); if (result?.ok === false) throw error('STATE_BUSY'); return result } })
     const bootstrapFile = await auth.provision()
     bridge = spawn(python, ['-I', '-X', 'utf8', path.join(import.meta.dirname, 'native.py'), 'serve', pipe], { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] })
@@ -472,7 +509,13 @@ export async function startService({ library, privateDir, python, sources = {}, 
         connection.inflight=(connection.inflight??0)+1
         if(connection.inflight>16){disconnect(id);return}
         connection.lastSeen = Date.now()
-        const heavyRead=connection.authenticated&&(frame.method==='workspace.read'&&['search.list','search.expand','search.context','retrieval.get','flows.models'].includes(frame.args?.operation?.op)||frame.method==='adapter.dispatch'&&frame.args?.operation?.op==='flows.models'||frame.method==='host.tool'&&frame.args?.name==='kb_search');
+        const op = frame.args?.operation
+        const parallelRead = (
+          (['workspace.read','adapter.dispatch'].includes(frame.method) &&
+            (['atlas.list','search.list','search.expand','search.context','retrieval.get','flows.models'].includes(op?.op) ||
+             (op?.op === 'atlas.media' && op.offset !== undefined))) ||
+          frame.method === 'desktop.search' || (frame.method === 'host.tool' && frame.args?.name === 'kb_search'))
+        const heavyRead = connection.authenticated && heavyReads < 8 && parallelRead
         const schedule=heavyRead?fn=>Promise.resolve().then(fn):queue;
         if(heavyRead)heavyReads++;
         void schedule(() => contexts.run({grantId:connection.grantId,kind:connection.kind},async()=> {
@@ -493,11 +536,14 @@ export async function startService({ library, privateDir, python, sources = {}, 
             // A queued request checks the current grant again at execution time.
             if(typeof frame.requestId!=='string'||!frame.requestId.length||frame.requestId.length>128){disconnect(id);return}
             const value = await dispatch(frame, connection)
+            const currentPolicy = await policyVersion()
             auth.get(connection.grantId)
-            send(id, { requestId: frame.requestId, bootId, ok: true, value, policyVersion: await policyVersion() })
+            // Other reads such as capture.list can reconcile policy themselves.
+            if (parallelRead && currentPolicy !== frame.policyVersion) throw error('POLICY_CHANGED','设置已改变，请重新读取')
+            send(id, { requestId: frame.requestId, bootId, ok: true, value, policyVersion: currentPolicy })
           } catch (e) {
             if (!connection.authenticated || e.code === 'UNAUTHORIZED') { disconnect(id); return }
-            const mapped=({SOURCE_MISMATCH:'BAD_REQUEST',ADMIN_ONLY:'FORBIDDEN',BAD_OPERATION:'BAD_REQUEST',UNKNOWN_OPERATION:'CAPABILITY_UNSUPPORTED',PRIVATE_HIDDEN:'FORBIDDEN',SETTINGS_CHANGED:'POLICY_CHANGED',IDENTITY_REQUIRED:'BINDING_CHANGED',LINK_DENIED:'FORBIDDEN',PATH_ESCAPE:'FORBIDDEN',BAD_PATH:'BAD_REQUEST',UNBOUND:'BINDING_CHANGED',SERVICE_REQUIRED:'RECOVERY_REQUIRED',ENOENT:'NOT_FOUND',EDIT_TOO_LARGE:'BAD_REQUEST',UNSUPPORTED_ENCODING:'READ_ONLY',UNSUPPORTED_EDIT:'READ_ONLY'})[e.code]??e.code
+            const mapped=({FILE_CHANGED:'CONFLICT',MEDIA_TOO_LARGE:'BAD_REQUEST',UNSUPPORTED_PREVIEW:'BAD_REQUEST',SOURCE_MISMATCH:'BAD_REQUEST',ADMIN_ONLY:'FORBIDDEN',BAD_OPERATION:'BAD_REQUEST',UNKNOWN_OPERATION:'CAPABILITY_UNSUPPORTED',PRIVATE_HIDDEN:'FORBIDDEN',SETTINGS_CHANGED:'POLICY_CHANGED',IDENTITY_REQUIRED:'BINDING_CHANGED',LINK_DENIED:'FORBIDDEN',PATH_ESCAPE:'FORBIDDEN',BAD_PATH:'BAD_REQUEST',UNBOUND:'BINDING_CHANGED',SERVICE_REQUIRED:'RECOVERY_REQUIRED',ENOENT:'NOT_FOUND',EDIT_TOO_LARGE:'BAD_REQUEST',UNSUPPORTED_ENCODING:'READ_ONLY',UNSUPPORTED_EDIT:'READ_ONLY'})[e.code]??e.code
             const code=ERRORS.includes(mapped)?mapped:'RESULT_UNKNOWN'
             send(id, { requestId: frame.requestId, bootId, ok: false, error: { code, requestNotExecuted:e.requestNotExecuted===true,message: String(e.code?e.message:'Operation failed; inspect the local recovery journal').slice(0,1024),retryable:code==='STATE_BUSY',operationState:['BAD_REQUEST','FORBIDDEN','CONFLICT','POLICY_CHANGED','BINDING_CHANGED','CAPABILITY_UNSUPPORTED'].includes(code)?'not-started':'unknown' }, policyVersion: await policyVersion().catch(() => 'recovery-required') })
           }
@@ -507,7 +553,7 @@ export async function startService({ library, privateDir, python, sources = {}, 
     bridge.once('exit', () => { if (!closing) void close() })
     watchFiles()
     await recoverReceipts()
-    if (await active()) { await applySharedPolicy(); startMaintenance();await engines.recover();announcedPolicy=await policyVersion();void kernel.workbench.retrieval.automatic().catch(()=>{}) }
+    if (await active()) { await applySharedPolicy(); startMaintenance();await engines.recover();announcedPolicy=await policyVersion();scheduleIndexUpgrade() }
     clipper=await startClipper({privateDir,dispatch:args=>queue(async()=>{await requireActive();const result=await kernel.workbench.clipper(args);writeSequence++;await atomic(path.join(privateDir,'sequence.json'),{value:writeSequence});kernel.workbench.invalidate();await event();maintenance?.notify('');return result;})});
     timer = setInterval(() => {
       void queue(async()=>{if(!closing){await auth.provision();if(await broker.audit())await event();}}).catch(()=>{})

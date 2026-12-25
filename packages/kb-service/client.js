@@ -50,7 +50,7 @@ export async function connectService({ pipe, python, credential, credentialFile,
       const requestId = opts.requestId ?? randomUUID()
       if (pending.has(requestId)) return Promise.reject(error('STATE_BUSY', 'Request already pending'))
       return new Promise((resolve, reject) => {
-        const callTimeout=['architecture.preview','architecture.apply','architecture.refresh'].includes(args?.operation?.op)?Math.max(timeoutMs,300000):timeoutMs
+        const callTimeout=['architecture.preview','architecture.apply','architecture.refresh','retrieval.rebuild-local','retrieval.save-key','upgrade.check','upgrade.retry'].includes(args?.operation?.op)?Math.max(timeoutMs,300000):timeoutMs
         const timer = setTimeout(() => { pending.delete(requestId); reject(error('RESULT_UNKNOWN', 'Use operation.status with the same requestId before retrying')) }, callTimeout)
         const transmit=()=>send({ protocolMajor: 1, requestId, library: opts.library ?? welcome.library, policyVersion: opts.policyVersion ?? welcome.policyVersion, method, args })
         pending.set(requestId, { resolve, reject, timer, retry:opts.policyVersion===undefined?transmit:null })

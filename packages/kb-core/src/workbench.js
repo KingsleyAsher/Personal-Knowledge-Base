@@ -3,7 +3,7 @@ import { createDocumentService } from './documents.js'
 import path from 'node:path'
 import { mkdir, readFile, writeFile, stat, realpath, access, open, rename, unlink } from 'node:fs/promises'
 import { constants } from 'node:fs'
-import { randomUUID, randomBytes, timingSafeEqual } from 'node:crypto'
+import { createHash, randomUUID, randomBytes, timingSafeEqual } from 'node:crypto'
 import { performance } from 'node:perf_hooks'
 import { walkTree, privateRootOf, effectivePrivateDirs, readImportSources, derivedPrivatePartitions, knowledgeCount, foldGeneratedPairs } from './fsindex.js'
 import { digest, inside, fail, safePath, relativePath, readJson, atomicJson, locked, DEFAULT_PREFERENCES, validatePreferences } from './workbench-state.js'
@@ -14,13 +14,15 @@ import { createQuestionService } from './workbench-question.js'
 import { collectRelations, createRepairService } from './workbench-links.js'
 import { createRelationIndex } from './workbench-relation-index.js'
 import { deliverablesOf, deliverablePrivate, createDeliverableService } from './workbench-deliverables.js'
-import { createRetrieval } from './retrieval.js'
+import { buildAssociations, parseScope } from './association-index.js'
+import { filePresentationRole, classifyFile } from './file-classification.js'
+import { createRetrieval, matchesSearchPath, retrievalDisclosure } from './retrieval.js'
 import { createByteCache } from './retrieval-cache.js'
 import { createRuntimeResources } from './runtime-resources.js'
-import { createSourceReader } from './storage-io.js'
+import { createSourceReader, fileFingerprint } from './storage-io.js'
 import { createSystemUpgrades } from './system-upgrades.js'
 import { VERSION, TEMPLATES } from './kbcore.js'
-import { readIndexPolicy, policyExcluded, policyExcludes, groupFor, resolveAssetPath, EXCLUDED_PARTITION, referenceExcluded, policyFile, savePolicy } from './index-policy.js'
+import { readIndexPolicy, policyExcluded, createPolicyMatcher, groupFor, resolveAssetPath, EXCLUDED_PARTITION, referenceExcluded, policyFile, savePolicy } from './index-policy.js'
 import { createIndexPolicyService } from './index-policy-service.js'
 import { inboxSource, moveInboxFile } from './workbench-inbox.js'
 import { sourceReferences, sourceReferenceBody, SOURCE_TEXT } from './source-references.js'
@@ -37,6 +39,50 @@ const slicePage = (items, args) => {
 }
 const scopeMatch = (file, prefix) => !prefix || file === prefix || file.startsWith(prefix.replace(/\/$/, '') + '/')
 const safeUrl = value => { try { const u = new URL(value); return ['http:', 'https:'].includes(u.protocol) ? u.href : null } catch { return null } }
+
+const MEDIA_TYPES = { '.pdf': 'application/pdf', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.bmp': 'image/bmp', '.avif': 'image/avif' }
+// Leave headroom for base64 and the RPC envelope in a 1 MiB frame.
+const MEDIA_CHUNK = 384 * 1024
+async function readMedia(abs, mime, args) {
+  const chunked = args.offset !== undefined, offset = chunked ? args.offset : 0
+  if (!Number.isSafeInteger(offset) || offset < 0) throw fail('BAD_REQUEST', '预览位置无效')
+  const handle = await open(abs, 'r')
+  try {
+    const before = await handle.stat({ bigint: true }), total = Number(before.size)
+    const fingerprint = digest(fileFingerprint(before))
+    const changed = () => fail('FILE_CHANGED', '预览期间原文件已变化，请重新打开')
+    if ((offset || args.fingerprint !== undefined) && args.fingerprint !== fingerprint) throw changed()
+    if (!before.isFile() || offset > total || (offset && offset === total)) throw fail('BAD_REQUEST', '预览位置无效')
+    if (total > 32 * 1024 * 1024) throw fail('MEDIA_TOO_LARGE', '媒体超过 32 MiB，请使用原文件阅读器')
+    async function readAt(buffer, position, length) {
+      for (let n = 0; n < length;) {
+        const { bytesRead } = await handle.read(buffer, n, length - n, position + n)
+        if (!bytesRead) throw changed()
+        n += bytesRead
+      }
+    }
+    const bytes = Buffer.allocUnsafe(chunked ? Math.min(MEDIA_CHUNK, total - offset) : total)
+    await readAt(bytes, offset, bytes.length)
+    // Annotations require a content hash, not a timestamp. Compute it only on
+    // the first request, with bounded memory and no persistent open handles.
+    let revision
+    if (offset === 0) {
+      const hash = createHash('sha256').update(bytes)
+      if (bytes.length < total) {
+        const scratch = Buffer.allocUnsafe(MEDIA_CHUNK)
+        for (let pos = bytes.length; pos < total; pos += MEDIA_CHUNK) {
+          const length = Math.min(MEDIA_CHUNK, total - pos)
+          await readAt(scratch, pos, length)
+          hash.update(scratch.subarray(0, length))
+        }
+      }
+      revision = hash.digest('hex')
+    }
+    const [after, current] = await Promise.all([handle.stat({ bigint: true }), stat(abs, { bigint: true })])
+    if ([after, current].some(s => fileFingerprint(s) !== fileFingerprint(before))) throw changed()
+    return { mime, base64: bytes.toString('base64'), revision, ...(chunked ? { offset, total, fingerprint } : {}) }
+  } finally { await handle.close() }
+}
 
 export function extractLinks(text) {
   // Preserve newlines so evidence line numbers remain real.
@@ -100,7 +146,32 @@ export function createWorkbench({ stateDir, getCore, getParsing = () => null, ge
     }
     await relations(await binding(b.st.kbId), { force: true }); await retrieval.automatic()
   }
-  const upgrades=createSystemUpgrades({binding,catalog:async()=>Object.entries(TEMPLATES).map(([name,content])=>({path:'_模板/'+name,content,version:VERSION})),runtime:getUpgradeContext,retrieval,now})
+  // Version the local retrieval layout, not every application patch. The
+  // receipt contains no paths, tags, document text or permission-scoped counts.
+  async function prepareLocal(b, previous, {manual=false, obsolete=false}={}) {
+    const format = 'file-associations-v1', catalog = b.fileCatalog?.format ?? 'legacy'
+    const enabled = manual || b.conf.autoIndex !== false
+    if (!manual && previous?.format === format && previous.catalog === catalog &&
+        (!enabled || (!obsolete && previous.fulltext !== 'disabled'))) return previous
+    let fulltext = 'disabled'
+    if (enabled) {
+      const result = await b.core.maintainIndex({expectedKbId:b.st.kbId,expectedRevision:b.conf.revision,automatic:!manual,full:manual||obsolete})
+      if (!result.ok) throw fail('INDEX_UPGRADE_PENDING', result.needsConfirmation ? '资料数量减少，请在全文索引维护中确认后重试' : '全文索引维护未完成：'+result.reason)
+      fulltext = result.mode || 'synced'
+    }
+    const current = await binding(b.st.kbId)
+    if (current.key !== b.key) throw fail('BINDING_CHANGED','知识库已切换')
+    cache=null;scanEpoch++;metadataText.clear();retrieval.invalidate({preserveSources:!manual})
+    if (manual) retrievalText.clear()
+    const snap = await scan(current,true,manual)
+    if (snap.truncated) throw fail('INDEX_UPGRADE_PENDING','目录扫描未完成，请重试')
+    await associationIndex(current,snap,{})
+    await relations(current,{force:manual},snap)
+    const latest = await binding(b.st.kbId)
+    if (versionOf(latest)!==versionOf(current) || latest.fileCatalog?.revision!==current.fileCatalog?.revision) throw fail('SETTINGS_CHANGED','索引范围已改变，请重试')
+    return {format,catalog,fulltext,relations:'synced',membership:'in-memory',completedAt:now()}
+  }
+  const upgrades=createSystemUpgrades({binding,prepareLocal,catalog:async()=>Object.entries(TEMPLATES).map(([name,content])=>({path:'_模板/'+name,content,version:VERSION})),runtime:getUpgradeContext,retrieval,now})
   const catalogPrivatePaths=new WeakMap()
   const catalogPrivate = (catalog,file) => {
     if(!catalog)return false
@@ -108,9 +179,23 @@ export function createWorkbench({ stateDir, getCore, getParsing = () => null, ge
     if(!paths){paths=new Set(catalog.files.filter(f=>f.private).map(f=>f.path));catalogPrivatePaths.set(catalog,paths)}
     return paths.has(file)
   }
-  const isPrivate = (b, file) => catalogPrivate(b.fileCatalog,file) || privateRootOf(file, b.privateDirs) !== null || deliverablePrivate(b.deliverables, file) || Boolean(groupFor(b.indexPolicy, file)?.files.some(f => privateRootOf(f.normal, b.privateDirs) !== null))
-  const visible = (b, file, question = false, includePrivate = false) => (!question || !policyExcluded(b.indexPolicy, file)) && (!isPrivate(b, file) || (question ? b.preferences.showPrivate && b.preferences.allowPrivateQuestions && includePrivate : b.preferences.showPrivate))
-  const indexable = (b, file) => !policyExcluded(b.indexPolicy, file)
+  // Lookup tables belong to immutable binding snapshots, not mutable policy edits.
+  const matchers = new WeakMap(), products = new WeakMap()
+  function matcher(b) {
+    if (!matchers.has(b.indexPolicy)) matchers.set(b.indexPolicy, createPolicyMatcher(b.indexPolicy))
+    return matchers.get(b.indexPolicy)
+  }
+  function productFor(b, file) {
+    if (!products.has(b.deliverables)) {
+      const byPath = new Map()
+      for (const item of b.deliverables.items) if (!byPath.has(item.path)) byPath.set(item.path, item)
+      products.set(b.deliverables, byPath)
+    }
+    return products.get(b.deliverables).get(file)
+  }
+  const isPrivate = (b, file) => catalogPrivate(b.fileCatalog,file) || privateRootOf(file, b.privateDirs) !== null || deliverablePrivate(b.deliverables, file) || Boolean(matcher(b).groupFor(file)?.files.some(f => privateRootOf(f.normal, b.privateDirs) !== null))
+  const visible = (b, file, question = false, includePrivate = false) => (!question || !matcher(b).excluded(file)) && (!isPrivate(b, file) || (question ? b.preferences.showPrivate && b.preferences.allowPrivateQuestions && includePrivate : b.preferences.showPrivate))
+  const indexable = (b, file) => !matcher(b).excluded(file)
   function redactReferences(b, file, text, allowPrivate = b.preferences.showPrivate) {
     if (allowPrivate) return text
     const hidden = target => {
@@ -195,7 +280,7 @@ export function createWorkbench({ stateDir, getCore, getParsing = () => null, ge
   }
 
   async function scan(b, fresh = false, verifyContent = false, browse = false) {
-    const key = versionOf(b) + ':' + digest(JSON.stringify(b.deliverables))
+    const key = versionOf(b) + ':' + (b.fileCatalog?.revision ?? '') + ':' + digest(JSON.stringify(b.deliverables))
     if (!fresh && cache?.key === key && (browse && watchingFiles() || now() - cache.at < 5000)) { scanMetrics.cacheHits++;return cache.value }
     if (scanPending?.key === key && scanPending.epoch===scanEpoch && (!verifyContent || scanPending.verifyContent)) { scanMetrics.merged++;return scanPending.promise }
     const epoch=scanEpoch,started=performance.now()
@@ -205,21 +290,21 @@ export function createWorkbench({ stateDir, getCore, getParsing = () => null, ge
       const walkMs=performance.now()-walkStarted,indexStarted=performance.now()
       const index = await b.core._internal.indexSnapshot(b.conf)
       const indexMs=performance.now()-indexStarted
-      const excluded = ['_模板', '_手册', '.kbmeta', '.kb-state', '50-底稿', '90-收件箱', ...policyExcludes(b.root), ...(b.conf.excludeFromSearch ?? [])]
-      const indexed = new Map((index.entries ?? []).filter(e => !excluded.some(p => scopeMatch(e.path, p))).map(e => [e.path, e]))
+      const excluded = ['_模板', '_手册', '.kbmeta', '.kb-state', '50-底稿', '90-收件箱', ...(b.conf.excludeFromSearch ?? [])]
+      const indexed = new Map((index.entries ?? []).filter(e => indexable(b, e.path) && !excluded.some(p => scopeMatch(e.path, p))).map(e => [e.path, e]))
       if (index.freshness?.fresh !== true || verifyContent) {
         for (const f of walk.files) {
-          if (!f.path.endsWith('.md') || excluded.some(p => scopeMatch(f.path, p))) continue
+          if (!f.path.endsWith('.md') || !indexable(b, f.path) || excluded.some(p => scopeMatch(f.path, p))) continue
           const fingerprint = [b.key, f.path, f.bytes, f.mtimeMs, f.ctimeMs].join('|')
           const content = metadataText.get(fingerprint) || await textOf(b, f.path, 8 * 1024 * 1024).catch(() => null)
           if (content) metadataText.set(fingerprint, content)
           if (!content) { indexed.delete(f.path); continue }
           const parsed = b.core._internal.parseFrontmatter(content.text)
-          indexed.set(f.path, { path: f.path, entryId: parsed.data.id ?? indexed.get(f.path)?.entryId ?? null, title: parsed.data.title ?? path.posix.basename(f.path, '.md'), kind: parsed.data.type ?? null, tags: Array.isArray(parsed.data.tags) ? parsed.data.tags : [], status: parsed.data.status ?? null, text: content.text, truncated: content.truncated })
+          indexed.set(f.path, { path: f.path, entryId: parsed.data.id ?? indexed.get(f.path)?.entryId ?? null, title: parsed.data.title ?? path.posix.basename(f.path, '.md'), kind: parsed.data.type ?? null, category: parsed.data.category ?? null, tags: Array.isArray(parsed.data.tags) ? parsed.data.tags : [], status: parsed.data.status ?? null, text: content.text, truncated: content.truncated })
         }
       }
       for (const f of walk.files.filter(f => f.path.startsWith('任务成品/'))) {
-        const item = b.deliverables.items.find(i => i.path === f.path)
+        const item = productFor(b, f.path)
         let text = item?.text || ''
         if (/\.(md|txt|csv|json|html)$/i.test(f.path)) {
           const fingerprint = [b.key, f.path, f.bytes, f.mtimeMs, f.ctimeMs].join('|')
@@ -232,8 +317,9 @@ export function createWorkbench({ stateDir, getCore, getParsing = () => null, ge
       const files = walk.files.filter(f=>!references.has(f.path)).map(f => {
         let e = indexed.get(f.path)
         const record=catalogRows.get(f.path)
+        if (!record && e?.category === undefined && e?.text?.startsWith('---')) e = {...e, category:b.core._internal.parseFrontmatter(e.text).data.category}
         if(record){e={...e,path:f.path,title:record.title,kind:record.kind,tags:record.tags,entryId:record.id,category:record.category};indexed.set(f.path,e)}
-        return { path: f.path, excludedFromIndex: policyExcluded(b.indexPolicy, f.path, false), policyState: groupFor(b.indexPolicy, f.path)?.state, bytes: f.bytes ?? f.size ?? 0, mtimeMs: f.mtimeMs, ctimeMs: f.ctimeMs, title: e?.title ?? path.posix.basename(f.path),
+        return { path: f.path, excludedFromIndex: matcher(b).excluded(f.path, false), policyState: matcher(b).groupFor(f.path)?.state, bytes: f.bytes ?? f.size ?? 0, mtimeMs: f.mtimeMs, ctimeMs: f.ctimeMs, title: e?.title ?? path.posix.basename(f.path),
           tags: e?.tags ?? [], kind: e?.kind ?? null, category:e?.category??null,status: e?.status ?? null, entryId: e?.entryId ?? null,
           ...fileCapabilities(f.path, f.writable !== false), extension: path.posix.extname(f.path).slice(1).toLowerCase(), private: isPrivate(b, f.path),
           summary: redactReferences(b, f.path, e?.text || '').replace(/^---[\s\S]*?---\s*/, '').replace(/[#*`>|]/g, '').trim().slice(0, 160),
@@ -250,7 +336,7 @@ export function createWorkbench({ stateDir, getCore, getParsing = () => null, ge
   }
 
   async function textOf(b, file, max = MAX_TEXT) {
-    const product = b.deliverables.items.find(i => i.path === file)
+    const product = productFor(b, file)
     if (product && !TEXT.test(file)) {
       const abs = await safePath(b.root, file), bytes = await readFile(abs)
       if (digest(bytes) !== product.revision) throw fail('FILE_CHANGED', '成品已改变，请重新登记检索文字')
@@ -260,14 +346,88 @@ export function createWorkbench({ stateDir, getCore, getParsing = () => null, ge
     return sourceReader.read(await safePath(b.root, file), max, max === Number.MAX_SAFE_INTEGER)
   }
 
+  // Broader preview support must not change inbox parsing or import behavior.
+  async function previewText(b, file) {
+    if (TEXT.test(file)) return textOf(b, file)
+    if (!SOURCE_TEXT.test(file)) return null
+    return sourceReader.read(await safePath(b.root, file), MAX_TEXT, false)
+  }
+
+  const associationCache = new WeakMap()
+  async function associationIndex(b, snap, args) {
+    const question = args.question === true, includePrivate = args.includePrivate === true
+    const scope = [versionOf(b),question,includePrivate].join(':')
+    const cached = associationCache.get(snap)
+    if (cached?.scope === scope) return cached.index
+    const allowed = p => visible(b,p,question,includePrivate) && indexable(b,p) &&
+      !inside(stateDir,path.resolve(b.root,p)) && !(b.conf.excludeFromSearch || []).some(dir => scopeMatch(p,dir))
+    const refs = await sourceReferences(b.root,snap.indexed.values(),b.core._internal.parseFrontmatter,b.st.kbId,matcher(b))
+    const pairs = foldGeneratedPairs(snap.files.map(f=>f.path), b.sources, {kbId:b.st.kbId,root:b.root})
+    const records = new Map((b.fileCatalog?.files ?? []).map(r=>[r.path,r]))
+    const aliases = new Map()
+    for (const [entry,source] of new Map([...pairs,...refs])) {
+      if (!allowed(entry) || !allowed(source)) continue
+      const alias = snap.indexed.get(entry)
+      if (alias) aliases.set(source,[...(aliases.get(source) || []),alias])
+    }
+    const originals = []
+    for (const f of snap.files) {
+      const record = records.get(f.path)
+      if (record?.status === 'missing' || (record?.presentationRole || filePresentationRole(f)) !== 'original' || refs.has(f.path) || pairs.has(f.path) || !allowed(f.path)) continue
+      if (record) { originals.push(f); continue }
+      const extra = aliases.get(f.path) || []
+      const tags = [...new Set([...f.tags,...extra.flatMap(e=>e.tags || [])])]
+      const category = f.category || extra.find(e=>e.category)?.category || classifyFile({...f,tags,category:path.posix.dirname(f.path)}).category
+      originals.push({...f,tags,category})
+    }
+    const index = buildAssociations(originals)
+    associationCache.set(snap,{scope,index})
+    return index
+  }
+
+  async function search(b, args) {
+    const scope = parseScope(args)
+    if (!scope) return retrieval.search(b,args)
+    if (scope.invalid) throw fail('BAD_QUERY','请输入范围值，含空格的名称或路径请用成对双引号括起')
+    const snap = await scan(b,args.fresh === true), index = await associationIndex(b,snap,args)
+    // Reuse the existing untrimmed graph only for explicit one-hop queries.
+    const edges = scope.relatedTo && index.has(scope.relatedTo) ? await relations(b,{},snap) : []
+    const rows = index.select(scope,edges).filter(({file:f}) => matchesSearchPath(f.path,args) &&
+      (!args.layer || args.layer === f.layer) && (!args.extension || args.extension === f.extension) &&
+      (!args.kind || args.kind === f.kind) && (!args.after || f.mtimeMs >= Date.parse(args.after)) &&
+      (!args.before || f.mtimeMs < Date.parse(args.before)+86400000))
+    const latest = await binding(b.st.kbId)
+    if (versionOf(latest) !== versionOf(b) || latest.fileCatalog?.revision !== b.fileCatalog?.revision) throw fail('SETTINGS_CHANGED','分类或权限已改变，请重新检索')
+    if (args.signal?.aborted) throw fail('CANCELED','检索已取消')
+    const step = scope.relatedTo ? '文件引用与共同归属' : '标签、分类与学科范围'
+    if (scope.query) {
+      const paths = new Set(rows.map(r=>r.file.path))
+      const found = await retrieval.search(b,{...args,query:scope.query,tag:undefined,fresh:false},{paths,step})
+      if (scope.relatedTo) {
+        const reasons = new Map(rows.map(r=>[r.file.path,r.reason]))
+        for (const item of found.items) item.snippet = reasons.get(item.path)+' · '+item.snippet
+      }
+      return found
+    }
+    if (args.sort === 'modified') rows.sort((a,b)=>b.file.mtimeMs-a.file.mtimeMs || a.file.path.localeCompare(b.file.path))
+    else if (!scope.relatedTo || args.sort === 'name') rows.sort((a,b)=>a.file.path.localeCompare(b.file.path))
+    const page = slicePage(rows,args.question ? {...args,offset:args.memberOffset ?? args.offset,limit:20} : args), nextOffset = page.offset + page.items.length
+    const retrievalTrace = {requestedMode:'members',association:step,steps:[step],fulltext:false,semantic:false}
+    return {...page,mode:'members',nextOffset,more:nextOffset<page.total,truncated:snap.truncated,
+      items:page.items.map(({file,reason,score})=>({...file,summary:undefined,snippet:!scope.relatedTo && file.category ? reason+' · '+file.category : reason,score})),
+      coverageNote:`${step}：${page.total} 份可见原件，仅列目录，不代表正文命中。${snap.truncated?'目录扫描未完成，清单可能不全。':''}`,retrievalTrace,
+      retrievalDisclosure:retrievalDisclosure(retrievalTrace,b.preferences.showRetrievalProcess!==false)}
+  }
+
   async function list(b, args) {
-    if (['body','hybrid','fulltext','semantic','exact'].includes(args.mode) && String(args.q ?? '').trim()) {
-      const found = await retrieval.search(b, { ...args, retrievalMode:args.retrievalMode || (args.mode === 'body' ? 'hybrid' : args.mode), query: args.q })
+    if ((['body','hybrid','fulltext','semantic','exact'].includes(args.mode) && String(args.q ?? '').trim()) ||
+        (args.mode !== 'path' && parseScope(args)) || (!args.q && args.tag)) {
+      const found = await search(b, { ...args, retrievalMode:args.retrievalMode || (args.mode === 'body' ? 'hybrid' : args.mode), query: args.q })
       const grouped = new Map()
       for (const f of found.items) {
         const item = { ...f, snippet: redactReferences(b, f.path, f.snippet, args.question ? args.includePrivate === true : b.preferences.showPrivate), text: undefined }
         if (args.question) grouped.set(f.path + ':' + f.start,item)
-        else if (!grouped.has(f.path)) grouped.set(f.path,{...item,ranges:[{start:f.start,end:f.end,line:f.line}]})
+        else if (!grouped.has(f.path)) grouped.set(f.path,item)
         else grouped.get(f.path).ranges.push({start:f.start,end:f.end,line:f.line})
       }
       return { ...found, items:[...grouped.values()], kbId: b.st.kbId, policyVersion: versionOf(b) }
@@ -314,21 +474,23 @@ export function createWorkbench({ stateDir, getCore, getParsing = () => null, ge
     // successfully-readable set. Preserve that behavior until scoped folding
     // can prove the same result without loading the counterpart.
     const filter=Object.values(b.sources||{}).some(s=>s.mode==='attach')?null:selection
-    const refs = await sourceReferences(b.root, snap.indexed.values(), b.core._internal.parseFrontmatter, b.st.kbId)
+    const refs = await sourceReferences(b.root, snap.indexed.values(), b.core._internal.parseFrontmatter, b.st.kbId, matcher(b))
     const aliases = new Map()
     for (const [entry, source] of refs) if (visible(b, entry, filter?.question, filter?.includePrivate) && indexable(b, entry)) aliases.set(source, [...(aliases.get(source) || []), snap.indexed.get(entry)])
-    const selected = (f,text=false) => !filter || visible(b,f.path,filter.question,filter.includePrivate) && [f.path,...(aliases.get(f.path)||[]).map(e=>e.path)].some(p=>(!filter.path||p===filter.path) && scopeMatch(p,filter.prefix) && (!text||!filter.direct||filter.prefix===undefined||path.posix.dirname(p)===(filter.prefix||'.')))
+    const selected = f => !filter || (visible(b, f.path, filter.question, filter.includePrivate) && (!filter.paths || filter.paths.has(f.path)) &&
+      (matchesSearchPath(f.path, filter) || aliases.get(f.path)?.some(e => matchesSearchPath(e.path, filter))))
     const textType = SOURCE_TEXT
     const excluded = b.conf.excludeFromSearch || []
+    const manual = new Set((b.fileCatalog?.files || []).filter(r=>r.manual).map(r=>r.path))
     for (const f of snap.files) {
       if (refs.has(f.path)) continue
       if (!indexable(b, f.path)) continue
       if (++visitedFiles % 50 === 0) await resources.checkpoint()
       if (inside(stateDir,path.resolve(b.root,f.path))) continue
       if (excluded.some(p => scopeMatch(f.path,p)) || /^(AGENTS|INDEX|README)\.md$/.test(f.path)) continue
-      if (!textType.test(f.path) && !b.deliverables.items.some(x => x.path === f.path && x.text)) { if(selected(f))names.push(f); continue }
+      if (!textType.test(f.path) && !productFor(b, f.path)?.text) { if(selected(f))names.push(f); continue }
       const key = b.key + '\0' + f.path, fingerprint = [f.bytes,f.mtimeMs,f.ctimeMs].join('|'); live.add(key)
-      if(!selected(f,true))continue
+      if(!selected(f))continue
       try {
         let full = retrievalText.get(key)
         if (!full || full.fingerprint !== fingerprint || fresh === true) {
@@ -339,8 +501,8 @@ export function createWorkbench({ stateDir, getCore, getParsing = () => null, ge
         }else textCacheHits++
         const parsed = b.core._internal.parseFrontmatter(full.text)
         const references = aliases.get(f.path) || []
-        documents.push({ ...f, title:parsed.data.title || references[0]?.title || f.title, tags:[...new Set([...(Array.isArray(parsed.data.tags)?parsed.data.tags:f.tags),...references.flatMap(e=>e.tags||[])])],
-          kind:parsed.data.type || references[0]?.kind || f.kind, referencePaths:references.map(e=>e.path), entryId:parsed.data.id || f.entryId, text:full.text, revision:full.revision })
+        documents.push({ ...f, title:parsed.data.title || references[0]?.title || f.title, tags:manual.has(f.path)?f.tags:[...new Set([...f.tags,...(Array.isArray(parsed.data.tags)?parsed.data.tags:[]),...references.flatMap(e=>e.tags||[])])],
+          kind:manual.has(f.path)?f.kind:parsed.data.type || references[0]?.kind || f.kind, referencePaths:references.map(e=>e.path), entryId:parsed.data.id || f.entryId, text:full.text, revision:full.revision })
       } catch (e) { errors.push({path:f.path,reason:e.code || 'READ_ERROR'}) }
     }
     for (const key of retrievalText.keys()) if (!live.has(key)) retrievalText.delete(key)
@@ -349,9 +511,9 @@ export function createWorkbench({ stateDir, getCore, getParsing = () => null, ge
     return {documents:documents.filter(d=>!pairs.has(d.path)),names,nameOnly:names.length,errors,coverage:snap.coverage,existingTextCacheBytes,partial:Boolean(filter),scanMetrics:{...scanMetrics,sourceReads,sourceBytes,textCacheHits,textCache:retrievalText.stats(),metadataCache:metadataText.stats(),runtime:resources.stats(),sourceReader:sourceReader.stats(),indexIO:b.core._internal.ioStats?.()}}
   }
 
-  async function relations(b, args) {
+  async function relations(b, args, associationSnapshot = null) {
     if (args.force === true) metadataText.clear()
-    const snap = await scan(b, args.force === true || args.fresh === true, args.force === true), data = await userData(b)
+    const snap = associationSnapshot ?? await scan(b, args.force === true || args.fresh === true, args.force === true), data = await userData(b)
     const directories = snap.dirs.map(d => typeof d === 'string' ? d : d.path).filter(Boolean).map(p => ({ path: p, title: path.posix.basename(p), layer: 'directory' }))
     const accessible = [...snap.files, ...directories].filter(f => visible(b, f.path) && indexable(b, f.path))
     if (args.path && !accessible.some(f => f.path === args.path && f.layer !== 'directory')) throw fail('NOT_FOUND', '中心资料已不存在或当前不可见，请重新选择资料')
@@ -359,6 +521,7 @@ export function createWorkbench({ stateDir, getCore, getParsing = () => null, ge
     const documents = await relationIndex.documents(b, snap.files.filter(f => indexable(b, f.path)), { force: args.force === true, background: args.background === true && !args.allIssues })
     const index = relationIndex.entry(b), graphKey = digest(JSON.stringify([snap.version, index.revision, versionOf(b), data.links, trashItems.map(i => [i.id, i.path]), args.type === 'directory']))
     if (index.graph?.key !== graphKey) index.graph = { key: graphKey, value: await collectRelations({ files: accessible, trashedPaths: new Set(trashItems.map(i => i.path)), trashedFiles: trashItems, readDocument: async p => documents[p], visible: p => visible(b, p) && indexable(b, p), links: data.links, type: args.type }) }
+    if (associationSnapshot) return index.graph.value.edges
     const collected = { edges: index.graph.value.edges.filter(e => indexable(b, e.from) && indexable(b, e.to)), issues: index.graph.value.issues.filter(i => indexable(b, i.path) && !referenceExcluded(b.indexPolicy, i.path, i.rawTarget || '')) }
     const sync = relationIndex.status(b), relationVersion = digest(graphKey + index.revision).slice(0, 20)
     const byPath = new Map(accessible.map(f => [f.path, f]))
@@ -441,7 +604,8 @@ export function createWorkbench({ stateDir, getCore, getParsing = () => null, ge
 
   async function questionContext(b, args) {
     if (args.policyVersion !== versionOf(b)) throw fail('SETTINGS_CHANGED', '知识库或隐私设置已改变，请重新选择提问范围')
-    const result = await retrieval.search(b, { ...args, query:args.q, question:true, limit:5, offset:0 })
+    const result = await search(b, { ...args, query:args.q, question:true, limit:5, offset:0 })
+    if (result.mode === 'members') throw fail('QUERY_REQUIRED','该查询仅列出目录，请在范围后加空格和正文检索词以获取证据')
     const allowed = result.items.filter(f => visible(b, f.path, true, args.includePrivate === true)).slice(0, 8)
     const id = randomUUID(), sources = []
     for (const file of allowed) {
@@ -462,15 +626,15 @@ export function createWorkbench({ stateDir, getCore, getParsing = () => null, ge
 
   const backups = createBackupService({ stateDir, binding, scan, userData, visible, safePath, checkDestination, now })
 
-  const questionService = createQuestionService({ binding, versionOf, visible, list, textOf, redactReferences, now, search: (b,args) => retrieval.search(b,args) })
+  const questionService = createQuestionService({ binding, versionOf, visible, list, textOf, redactReferences, now, search })
   const trash = createTrashService({ stateDir, getCore, binding, versionOf, userData, mutate, assertVisible, visible, relations, fileInfo: async (b, file) => (await scan(b)).files.find(f => f.path === file), now, log })
   const repairs = createRepairService({ binding, versionOf, relations, userData, mutate, assertVisible, redactReferences, textOf, stateDir, now })
   const deliverables = createDeliverableService({ binding, versionOf, isPrivate, assertVisible, now })
-  async function execute(args, caller) {
+  async function execute(args, caller, bound) {
     if (args.op === 'preferences.get' || args.op === 'preferences.save') return { ok: true, ...await preferences(args) }
     if (args.op === 'onboarding.complete') return { ok: true, ...await preferences(args, true) }
     if (args.op.startsWith('onboarding.')) return { ok: true, ...await onboarding(args) }
-    const b = await binding(args.expectedKbId)
+    const b = bound ?? await binding(args.expectedKbId)
     if (args.policyVersion && args.policyVersion !== versionOf(b)) throw fail('SETTINGS_CHANGED', '隐私或知识库设置已改变，请刷新')
     if(args.op.startsWith('architecture.')){
       if(caller)throw fail('ADMIN_ONLY','架构迁移与分类仅供用户设置使用')
@@ -522,6 +686,12 @@ export function createWorkbench({ stateDir, getCore, getParsing = () => null, ge
       }
       return { ok: true, ...result, indexSync }
     }
+    if (args.op==='retrieval.rebuild-local') {
+      if (caller) throw fail('ADMIN_ONLY','仅可在设置页重建索引')
+      const local = await prepareLocal(b,null,{manual:true})
+      notify({type:'retrieval',kbId:b.st.kbId,state:'local-ready'})
+      return {ok:true,local,note:'已重建全文、文件关联、标签、分类及学科索引。'}
+    }
     if (args.op.startsWith('retrieval.')) return { ok:true, ...await retrieval.dispatch(b,args,caller) }
     if (args.op === 'search.expand') {const out=await retrieval.expand(b,args);return {ok:true,...out,text:redactReferences(b,args.path,out.text)}}
     if (args.op === 'atlas.relations.status') return { ok: true, sync: relationIndex.status(b) }
@@ -560,20 +730,17 @@ export function createWorkbench({ stateDir, getCore, getParsing = () => null, ge
       const file = relativePath(args.path); assertVisible(b, file)
       const snap = await scan(b), info = snap.files.find(f => f.path === file)
       if (!info) throw fail('NOT_FOUND', '文件已不存在，请刷新')
-      const content = TEXT.test(file) ? await textOf(b, file) : null
+      const content = await previewText(b, file)
       if (content) content.text = redactReferences(b, file, content.text)
       const data = await userData(b)
       return { ok: true, file: { ...info, ...await trash.capabilities(b.root, file) }, content, capture: data.captures.find(c => c.path === file) ?? null, annotations: data.annotations.filter(a => a.path === file), reading: data.reading[file] ?? null, revision: data.revision, policyVersion: versionOf(b) }
     }
     if (args.op === 'atlas.media') {
       const file = relativePath(args.path); assertVisible(b, file)
-      const ext = path.extname(file).toLowerCase(), types = { '.pdf': 'application/pdf', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' }
-      if (!types[ext]) throw fail('UNSUPPORTED_PREVIEW', '此格式不支持媒体预览')
-      const abs = await safePath(b.root, file), st = await stat(abs)
-      if (st.size > 32 * 1024 * 1024) throw fail('MEDIA_TOO_LARGE', '媒体超过 32 MiB，请使用原文件阅读器')
-      const bytes = await readFile(abs)
-      if (versionOf(await binding(b.st.kbId)) !== versionOf(b)) throw fail('SETTINGS_CHANGED', '隐私设置已改变')
-      return { ok: true, mime: types[ext], base64: bytes.toString('base64'), revision: digest(bytes), policyVersion: versionOf(b) }
+      const mime = MEDIA_TYPES[path.extname(file).toLowerCase()]
+      if (!mime) throw fail('UNSUPPORTED_PREVIEW', '此格式不支持媒体预览')
+      const media = await readMedia(await safePath(b.root, file), mime, args)
+      return { ok: true, ...media, policyVersion: versionOf(b) }
     }
     if (args.op === 'atlas.file-action') {
       const file = relativePath(args.path); assertVisible(b, file)
@@ -836,7 +1003,7 @@ export function createWorkbench({ stateDir, getCore, getParsing = () => null, ge
       } else if (args.op === 'reading.annotate') {
         const quote = String(args.quote ?? '').slice(0, 20000), note = String(args.note ?? '').slice(0, 10000)
         if (!quote.trim()) throw fail('EMPTY_QUOTE', '请先选择原文或区域')
-        const content = TEXT.test(file) ? await textOf(b, file) : null
+        const content = await previewText(b, file)
         const fileRevision = content?.revision ?? digest(await readFile(await safePath(b.root, file)))
         if (args.fileRevision !== fileRevision) throw fail('FILE_CHANGED', '原文已变化，请重新选择')
         if (args.region) {
@@ -867,12 +1034,19 @@ export function createWorkbench({ stateDir, getCore, getParsing = () => null, ge
     if (!args || typeof args.op !== 'string') throw fail('BAD_OPERATION', '缺少操作类型')
     const management = /^(preferences|onboarding)\./.test(args.op)
     const before = management ? null : await binding(args.expectedKbId)
-    const result = await sourceReader.run(() => execute(args, caller))
+    const result = await sourceReader.run(() => execute(args, caller, before))
     if (before) {
       const after = await binding(before.st.kbId)
-      const policyMutation = ['architecture.apply','architecture.refresh','architecture.classify','architecture.reclassify','index.policy.set','inbox.complete','capture.complete','capture.organize','capture.list','reading.note'].includes(args.op)
+      const policyMutation = ['retrieval.rebuild-local','architecture.apply','architecture.refresh','architecture.classify','architecture.reclassify','index.policy.set','inbox.complete','capture.complete','capture.organize','capture.list','reading.note'].includes(args.op)
       if (versionOf(before) !== versionOf(after) && !(policyMutation && before.key === after.key && before.conf.revision === after.conf.revision && before.preferencesRevision === after.preferencesRevision)) throw fail('SETTINGS_CHANGED', '设置已改变，本次旧结果已作废')
     }
+    return result
+  }
+
+  async function runIndexUpgrade(b) {
+    b ??= await binding()
+    const result = await upgrades.check(b).catch(e=>{log('warn','机制升级待处理：'+(e.code||e.message))})
+    await retrieval.automatic()
     return result
   }
 
@@ -880,8 +1054,7 @@ export function createWorkbench({ stateDir, getCore, getParsing = () => null, ge
     await trash.automatic().catch(e => log('warn', '回收站维护未完成：' + (e.code || e.message)))
     let b
     try { b = await binding() } catch { return }
-    await upgrades.check(b).catch(e=>log('warn','机制升级待处理：'+(e.code||e.message)))
-    await retrieval.automatic()
+    await runIndexUpgrade(b)
     const p = await profile()
     if (!p.onboarding[GUIDE_ID]?.completedAt) return
     const prefs = b.preferences
@@ -954,7 +1127,7 @@ export function createWorkbench({ stateDir, getCore, getParsing = () => null, ge
     return { saved: Boolean(result.capture), duplicate: Boolean(result.duplicate), requiresConfirmation: result.requiresConfirmation === true }
   }
   const documents = createDocumentService({ binding, versionOf, assertVisible, authorize: authorizeDocument, notify, invalidate: () => { cache=null;scanEpoch++;retrieval.invalidate({preserveSources:true});questions.clear();questionService.clear() } })
-  return { documents, libraryState, dispatch, binding, versionOf, profile, preferences, runAutomatic, activeTasks, invalidate: () => { cache = null;scanEpoch++; retrieval.invalidate({preserveSources:true}) }, backups,
+  return { documents, libraryState, dispatch, binding, versionOf, profile, preferences, runAutomatic, runIndexUpgrade, activeTasks, invalidate: () => { cache = null;scanEpoch++; retrieval.invalidate({preserveSources:true}) }, backups,
     retrieval, resources, runtimeStats: () => ({ resources: resources.stats(), sourceReads: sourceReader.stats() }),
     invalidateBrowse: () => { cache = null; scanEpoch++ },
     dispose: () => {retrieval.dispose();resources.dispose();retrievalText.clear();metadataText.clear();cache=null},

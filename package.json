@@ -1,7 +1,7 @@
 {
   "name": "@kingsleyasher/dsh-knowledge-base",
-  "version": "3.2.3",
-  "description": "个人知识工作台：可控隐私、首次设置、目录地图、快速收集、阅读摘录、引用问答与按需备份。",
+  "version": "3.3.0",
+  "description": "个人知识库：全文与向量融合检索、标签与分类范围检索、文件关联、索引自动升级、快速收集与引用问答。",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/KingsleyAsher/Personal-Knowledge-Base.git"
@@ -24,6 +24,8 @@
     "src",
     "cordis.patch.yml",
     "README.md",
+    "README.zh-CN.md",
+    "RETRIEVAL.en.md",
     "PARSING-PREVIEW.md",
     "WORKBENCH.md",
     "BETA4.md",

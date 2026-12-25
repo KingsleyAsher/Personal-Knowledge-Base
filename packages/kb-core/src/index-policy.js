@@ -53,7 +53,6 @@ export function createPolicyMatcher(policy) {
     for (const f of g.files ?? []) for (const candidate of [f.normal, f.current, f.target, ...(f.aliases || [])]) if (candidate) paths.push(normalized(candidate))
     for (const n of paths) { if (!exact.has(n)) exact.set(n, g); if (g.state !== 'included' || g.pending) pend.add(n); if (g.state !== 'included') all.add(n) }
   }
-  const restrictedAll = [...all], restrictedPending = [...pend]
   const inside = (n, prefix) => n === prefix || n.startsWith(prefix + '/')
   const excludedPartition = normalized(EXCLUDED_PARTITION)
   const excluded = (file, pending = true) => {
@@ -61,7 +60,10 @@ export function createPolicyMatcher(policy) {
     if (inside(n, excludedPartition)) return true
     const group = exact.get(n)
     if (pending && inside(n, pendingPrefix) && !archived(file) && group?.pending !== false) return true
-    for (const prefix of pending ? restrictedPending : restrictedAll) if (inside(n, prefix)) return true
+    const restricted = pending ? pend : all
+    for (let end = n.length; end > 0; end = n.lastIndexOf('/', end - 1)) {
+      if (restricted.has(n.slice(0, end))) return true
+    }
     return false
   }
   return { excluded, groupFor: file => exact.get(normalized(file)) }
@@ -91,8 +93,8 @@ export function referenceExcluded(policy, file, target) {
   }
   return false
 }
-export function resolveAssetPath(root, file, policy) {
-  const p = policy || readIndexPolicy(root), g = groupFor(p, file)
+export function resolveAssetPath(root, file, policy, matcher) {
+  const g = matcher ? matcher.groupFor(file) : groupFor(policy || readIndexPolicy(root), file)
   return g?.files.find(f => [f.normal, f.current, f.target, ...(f.aliases || [])].filter(Boolean).some(p => normalized(p) === normalized(file)))?.current || file
 }
 export function excludedSource(root, file) {

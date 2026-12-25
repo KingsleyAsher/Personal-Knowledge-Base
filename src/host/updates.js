@@ -289,7 +289,7 @@ export function createUpdateDownloader({ checker, cacheDir, fetch: fetchFn = glo
 }
 
 // Digest of the distributed extension ZIP; packaging verifies it before release.
-export const EXTENSION_ARCHIVE_SHA256 = '09b634492ba2e96ccdb5050412d147fda20ce5bb4e2c282eba5b8f56d087c04e'
+export const EXTENSION_ARCHIVE_SHA256 = '857c52101ce11f0f5252f2c10c01dbf886269541ac525f5a4596c1fd4f427634'
 export async function downloadBrowserExtension({ fetch: fetchFn = globalThis.fetch, timeoutMs = 12000 } = {}) {
   const errors = []
   for (const source of UPDATE_SOURCES) {

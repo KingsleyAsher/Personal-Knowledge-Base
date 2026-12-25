@@ -52,9 +52,17 @@ export function createQuestionService({ binding, versionOf, visible, list, textO
         const today = new Date(now() + 8 * 3600000).toISOString().slice(0, 10)
         const yesterday = new Date(now() + 8 * 3600000 - 86400000).toISOString().slice(0, 10)
         query = query.replaceAll('昨天', yesterday).replaceAll('今天', today)
-        const results = search ? await search(b, { query, question: true, includePrivate: q.includePrivate, limit: 5,signal:args.signal }) : await list(b, { q: query, mode: 'body', question: true, includePrivate: q.includePrivate, limit: 500 })
+        const results = search ? await search(b, { query, question: true, includePrivate: q.includePrivate, limit: 5,memberOffset:args.offset,signal:args.signal }) : await list(b, { q: query, mode: 'body', question: true, includePrivate: q.includePrivate, limit: 500 })
         if(results.retrievalTrace)q.retrievalRuns.push(results.retrievalTrace)
         let files = results.items.filter(f => visible(b, f.path, true, q.includePrivate))
+        if (results.mode === 'members') {
+          await context(await binding(b.st.kbId), args, caller)
+          return {questionId:args.questionId,normalizedQuery:query,mode:'members',sources:[],
+            members:files.map(({path,title,category,snippet})=>({path,title,category,reason:snippet})),
+            total:results.total,more:results.more,nextOffset:results.more?results.nextOffset:undefined,
+            retrievalTrace:results.retrievalTrace,retrievalDisclosure:results.retrievalDisclosure,coverageNote:results.coverageNote,
+            hint:'仅为目录清单，不是正文证据。用 offset 翻页；需要正文引用时在范围后加空格和检索词。'}
+        }
         const sources = [],contents=new Map(); let remaining = 48 * 1024
         for (const f of files.slice(0, 5)) {
           if(!contents.has(f.path))contents.set(f.path,textOf(b,f.path,Number.MAX_SAFE_INTEGER))

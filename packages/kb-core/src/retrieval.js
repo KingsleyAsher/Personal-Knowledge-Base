@@ -6,10 +6,15 @@ import { createRankingPool } from './retrieval-pool.js'
 import { atomicJson, readJson, locked, fail, safePath } from './workbench-state.js'
 import { createParseCredentials } from './parse-credentials.js'
 import { initialRetrievalConfig, validateConfig, createRetrievalAPI } from './retrieval-api.js'
-import { hash, bytes, byteSlice, structureDocument, embeddingText, expandRange, CHUNK_VERSION } from './retrieval-chunks.js'
+import { hash, bytes, byteSlice, structureDocument, embeddingText, expandRange, evidenceRange, CHUNK_VERSION } from './retrieval-chunks.js'
 import { createByteCache } from './retrieval-cache.js'
 import { atomicJsonStream } from './storage-io.js'
 import {AsyncLocalStorage} from 'node:async_hooks'
+
+export function matchesSearchPath(file, { path: target, prefix, direct }) {
+  return (!target || file === target) && (!prefix || file === prefix || file.startsWith(prefix.replace(/\/$/, '') + '/')) &&
+    (!direct || prefix === undefined || path.posix.dirname(file) === (prefix || '.'))
+}
 
 const modelKey = config => hash(JSON.stringify([config.endpoint, config.model, config.dimensions || null, config.queryTemplate, config.documentTemplate, config.chunkTarget, config.chunkOverlap, config.generation, CHUNK_VERSION])).slice(0,32)
 const emptyManifest = () => ({ format: 1, dimension: 0, nextSlot: 0, vectors: {} })
@@ -25,11 +30,12 @@ export function retrievalDisclosure(trace, enabled = true) {
   if(structured){
     const models=[...new Set(runs.filter(r=>r.semantic).map(r=>r.embeddingModel))]
     steps=[]
+    steps.push(...new Set(runs.map(r=>r.association).filter(Boolean)))
     if(runs.some(r=>r.fulltext))steps.push('全文检索（精确匹配 + BM25）')
     if(models.length)steps.push('向量检索（'+models.join('、')+'）')
     if(runs.some(r=>r.crossRounds&&r.semantic))steps.push('一轮交叉补充与 RRF 融合')
     if(runs.some(r=>r.reranked))steps.push('重排序')
-    steps.push('去重、版本校验与上下文扩展')
+    if(runs.some(r=>r.requestedMode!=='members'))steps.push('去重、版本校验与上下文扩展')
     if(trace.readOriginal)steps.push('按需读取原文')
   }
   const warnings=[...new Set(runs.map(r=>r.warning).filter(Boolean))]
@@ -273,7 +279,7 @@ export function createRetrieval({ stateDir, binding, loadDocuments, visible, ver
     return job
   }
   async function start(b, force=false) {
-    if (policyPurging) return { state: 'waiting' }
+    if (policyPurging || stopped) return { state: 'waiting' }
     await ensureStorage(b)
     if (running) { dirty=true; return { ...job, running:true } }
     const config=await configuration(b)
@@ -293,17 +299,17 @@ export function createRetrieval({ stateDir, binding, loadDocuments, visible, ver
     // Do not expose the previous generation's completed state in this gap.
     job={state:'waiting',completed:0,total:0,reused:0}
     const promise=locked(path.join(directory(b),'build.lock'),()=>build(b,config,controller.signal,0,force)).catch(async e=>{
-      job={...job,state:['CANCELED','SETTINGS_CHANGED','API_AUTH','ENOSPC'].includes(e.code)?'paused':'failed',error:safeMessage(e),code:e.code||'INDEX_ERROR'}
+      job={...job,state:stopped?'waiting':['CANCELED','SETTINGS_CHANGED','API_AUTH','ENOSPC'].includes(e.code)?'paused':'failed',error:safeMessage(e),code:e.code||'INDEX_ERROR'}
       await checkpoint(b).catch(()=>{}); return job
     }).finally(()=>{running=null;if((dirty||profilePending)&&!stopped){profilePending=false;clearTimeout(sourceBuildTimer);sourceBuildTimer=setTimeout(()=>void automatic().catch(()=>{}),750);sourceBuildTimer.unref?.()}})
-    running={key:b.key,controller,promise}; void promise; return { ...job,running:true }
+    running={key:b.key,baseKey:b.retrievalBaseKey??b.key,controller,promise}; void promise; return { ...job,running:true }
   }
   async function automaticPass() {
     if(stopped) return
     let b; try {b=await binding()} catch { running?.controller.abort(); watcher?.close(); watcher=null; watched='';clearTimeout(sourceTimer);invalidateComputations();return }
     const watchKey=b.retrievalBaseKey??b.key
     if(watched!==watchKey || !watcher) {
-      if(watched!==watchKey){running?.controller.abort();cache.clear();statusSnapshots.clear();invalidateComputations()}
+      if(watched!==watchKey){if(running && running.baseKey!==watchKey)running.controller.abort();cache.clear();statusSnapshots.clear();invalidateComputations()}
       watcher?.close(); clearTimeout(sourceTimer); watched=watchKey; dirty=true
       try {watcher=(resources?.watch || watch)(b.root,{recursive:true},(_event,file)=>{
         if(stopped||watched!==watchKey)return
@@ -318,7 +324,7 @@ export function createRetrieval({ stateDir, binding, loadDocuments, visible, ver
     }
     const config=await configuration(b)
     if(dirty)due.clear()
-    if(config.enabled && (!due.has(b.key)||now()-due.get(b.key)>300000)){if(running&&running.key!==b.key)profilePending=true;else {await start(b);due.set(b.key,now())}}
+    if(config.enabled && (!due.has(b.key)||now()-due.get(b.key)>300000)){if(running&&running.key!==b.key)profilePending=true;else {if(!running)await start(b);due.set(b.key,now())}}
   }
   function automatic() {
     if(automaticPending)return automaticPending
@@ -328,37 +334,63 @@ export function createRetrieval({ stateDir, binding, loadDocuments, visible, ver
   async function stageConfig(b,args) {
     const old=await configuration(b)
     if(args.expectedRevision!=null && args.expectedRevision!==old.revision) throw fail('CONFLICT','检索设置已改变，请刷新')
-    const config=validateConfig(args.config || old)
-    for(const type of ['embedding','rerank']) {
-      if(!config[type].credentialRef && config[type].endpoint===old[type]?.endpoint) config[type].credentialRef=old[type].credentialRef||''
+    const keyOnly=args.op==='retrieval.save-key'
+    if(keyOnly){
+      if(args.expectedRevision!==old.revision || args.endpoint!==old.embedding.endpoint || (args.profile && args.profile!==b.retrievalProfile)) throw fail('CONFLICT','向量配置已改变，请刷新后重新输入密钥')
+      if(typeof args.embeddingApiKey!=='string'||!args.embeddingApiKey.trim()||args.embeddingApiKey.length>8192) throw fail('API_CONFIG','请填写有效的向量 API Key')
+    }
+    // Key rotation targets the committed endpoint only. Never apply other
+    // form edits, implicitly enable cloud access or test the reranker here.
+    const config=keyOnly?structuredClone(old):validateConfig(args.config || old)
+    // Never trust a stale form/profile reference after key rotation, or
+    // carry a previously selected provider's key over to a new endpoint.
+    if(!keyOnly){
+      const saved=await readJson(providerFile(b),{})
+      for(const type of ['embedding','rerank']) {
+        config[type].credentialRef=(config[type].endpoint===old[type]?.endpoint
+          ? old[type].credentialRef : saved[providerKey(type,config[type])]) || ''
+      }
     }
     const temporary={}
-    for(const type of ['embedding','rerank']) if(args[type+'ApiKey']) { temporary[type]=String(args[type+'ApiKey']); config[type].credentialRef='temporary-'+type }
+    for(const type of keyOnly?['embedding']:['embedding','rerank']) {
+      const value=String(args[type+'ApiKey']??'').trim()
+      if(value){temporary[type]=value;config[type].credentialRef='temporary-'+type}
+    }
     const testAPI=createRetrievalAPI({fetcher,credentials:{read:ref=>ref?.startsWith('temporary-')?{apiKey:temporary[ref.slice(10)]}:credentials.read(ref)}})
     if(args.op!=='retrieval.import'&&(config.enabled || args.op==='retrieval.test')) {
       const [v]=await testAPI.embed(config.embedding,['Knowledge retrieval connection test.'],'query',{timeoutMs:6000})
       if(config.embedding.dimensions && config.embedding.dimensions!==v.length) throw fail('API_VECTOR','服务返回维度与配置不符')
       config.detectedDimension=v.length
     }
-    if(args.op!=='retrieval.import'&&config.rerank.enabled) await testAPI.rerank(config.rerank,'test',['test','unrelated'],{timeoutMs:4000})
+    if(!keyOnly&&args.op!=='retrieval.import'&&config.rerank.enabled) await testAPI.rerank(config.rerank,'test',['test','unrelated'],{timeoutMs:4000})
     if(args.op==='retrieval.test') return {tested:true,dimension:config.detectedDimension}
     await assertCurrent(b,null)
     return locked(configFile(b),async()=>{
       if((await configuration(b)).revision!==old.revision) throw fail('CONFLICT','检索设置已改变，请刷新')
+      const previous=await readJson(path.join(directory(b),'progress.json'),{})
+      const keepPaused=keyOnly && previous.state==='paused' && previous.code!=='API_AUTH'
+      for(const type of ['embedding','rerank']) if(temporary[type]) {
+        const ref=await credentials.save({apiKey:temporary[type]})
+        if(!ref || (await credentials.read(ref)).apiKey!==temporary[type]) throw fail('CREDENTIAL_SAVE','无法确认密钥已加密保存，请重试')
+        config[type].credentialRef=ref
+      }
       if(running?.key===b.key){running.controller.abort();await running.promise}
-      for(const type of ['embedding','rerank']) if(temporary[type]) config[type].credentialRef=await credentials.save({apiKey:temporary[type]})
       await locked(providerFile(b),async()=>{
         const saved=await readJson(providerFile(b),{})
         for(const type of ['embedding','rerank'])if(config[type].credentialRef)saved[providerKey(type,config[type])]=config[type].credentialRef
         await atomicJson(providerFile(b),saved)
       })
       const id=modelKey(config.embedding)
-      config.profiles=[...(old.profiles||[]).filter(p=>p.id!==id),{id,embedding:config.embedding}]
+      const profiles=(old.profiles||[]).map(p=>p.embedding.endpoint===config.embedding.endpoint
+        ? {...p,embedding:{...p.embedding,credentialRef:config.embedding.credentialRef}} : p)
+      config.profiles=keyOnly?profiles:[...profiles.filter(p=>p.id!==id),{id,embedding:config.embedding}]
       config.revision=old.revision+1; await atomicJson(configFile(b),config);b=await decorate(b)
       invalidateComputations();statusSnapshots.clear()
-      await atomicJson(path.join(directory(b),'progress.json'),{state:config.enabled?'waiting':'disabled'})
-      dirty=true; if(config.enabled) await start(b,true)
-      return {saved:true,revision:config.revision,automatic:config.enabled}
+      if(!keepPaused){
+        await atomicJson(path.join(directory(b),'progress.json'),{state:config.enabled?'waiting':'disabled'})
+        dirty=true; if(config.enabled) await start(b,!keyOnly)
+      }
+      return {saved:true,revision:config.revision,automatic:config.enabled&&!keepPaused,...(keyOnly?{keySaved:true,note:config.enabled?'向量 API Key 已验证并加密保存。'+(keepPaused?'索引仍处于暂停状态。':''):'向量 API Key 已加密保存。向量检索仍未启用，未测试连接。'}:{})}
     })
   }
   async function status(b,lightweight=false) {
@@ -371,7 +403,7 @@ export function createRetrieval({ stateDir, binding, loadDocuments, visible, ver
     let available=null; try {const disk=await statfs(directory(b)); available=disk.bavail*disk.bsize}catch{}
     const wanted=new Set(data.documents.filter(d=>!d.private||config.allowPrivateCloud).flatMap(d=>d.rankingChunks.map(r=>r.vectorHash)))
     const stored=Object.keys(target.manifest.vectors).filter(h=>wanted.has(h)).length
-    const value={config,credentialStatus:{embedding:await credentials.configured?.(config.embedding.credentialRef)||false,rerank:await credentials.configured?.(config.rerank.credentialRef)||false},progress,estimate:{storagePath:directory(b),documents:data.documents.length,textBytes:data.documents.reduce((n,d)=>n+bytes(d.text),0),chunks,uniqueVectorInputs:wanted.size,
+    const value={config,profile:b.retrievalProfile,credentialStatus:{embedding:await credentials.configured?.(config.embedding.credentialRef)||false,rerank:await credentials.configured?.(config.rerank.credentialRef)||false},progress,estimate:{storagePath:directory(b),documents:data.documents.length,textBytes:data.documents.reduce((n,d)=>n+bytes(d.text),0),chunks,uniqueVectorInputs:wanted.size,
       vectorBytes:wanted.size*(target.manifest.dimension||config.detectedDimension||1024)*4,actualBytes:actual,metadataEstimateBytes:bytes(JSON.stringify(data.documents.map(d=>({path:d.path,sections:d.sections,chunks:d.chunks})))),
       completedVectors:stored,pendingVectors:wanted.size-stored,reclaimableVectorBytes:Math.max(0,Object.keys(target.manifest.vectors).length-stored)*(target.manifest.dimension||1024)*4,
       components:{...components,lexical:0,textCache:data.existingTextCacheBytes||0},availableBytes:available,nameOnly:data.nameOnly,readErrors:data.errors,coverage:data.coverage,activeModel:active?.embedding.model||null,staging:active?.key!==modelKey(config.embedding)}}
@@ -386,25 +418,31 @@ export function createRetrieval({ stateDir, binding, loadDocuments, visible, ver
     pendingVectors.set(key,pending)
     try{return await pending}finally{if(pendingVectors.get(key)===pending)pendingVectors.delete(key)}
   }
-  async function search(b,args={}) {
+  async function search(b,args={},association=null) {
     const searchStarted=performance.now(),timings={}
     const signal=args.signal instanceof AbortSignal?args.signal:undefined
     if(signal?.aborted)throw fail('CANCELED','检索已取消')
     const query=String(args.query??args.q??'').trim(); if(!query) return {items:[],total:0,coverageNote:'请输入检索词'}
     const mode=args.retrievalMode||'hybrid'; if(!['hybrid','fulltext','semantic','exact'].includes(mode))throw fail('BAD_SEARCH_MODE','检索方式无效')
-    const config=await configuration(b), active=await activeOf(b), embedding=active&&modelKey(active.embedding)!==modelKey(config.embedding)?active.embedding:config.embedding
+    const config=await configuration(b), active=await activeOf(b)
+    let embedding=config.embedding
+    if(active&&active.key!==modelKey(embedding)){
+      embedding=active.embedding.endpoint===embedding.endpoint
+        ? {...active.embedding,credentialRef:embedding.credentialRef} : active.embedding
+    }
     const canVector=config.enabled && ['hybrid','semantic'].includes(mode)
     const vectorStarted=performance.now()
-    const vectorPromise=(canVector?queryVector(b,config,embedding,query):Promise.resolve({})).then(result=>{timings.queryVectorMs=canVector?performance.now()-vectorStarted:0;return result})
+    const vectorPromise=(canVector && (!association || association.paths.size)?queryVector(b,config,embedding,query):Promise.resolve({})).then(result=>{timings.queryVectorMs=canVector?performance.now()-vectorStarted:0;return result})
     const loadStarted=performance.now()
-    const data=await documents(b,args.fresh===true,embedding,{question:args.question===true,includePrivate:args.includePrivate===true,path:args.path,prefix:args.prefix,direct:args.direct}), current=await binding(b.st.kbId)
+    const data=await documents(b,args.fresh===true,embedding,{paths:association?.paths,question:args.question===true,includePrivate:args.includePrivate===true,path:args.path,prefix:args.prefix,direct:args.direct}), current=await binding(b.st.kbId)
     timings.documentLoadMs=performance.now()-loadStarted
     Object.assign(timings,data.documentMetrics)
     if(versionOf(current)!==versionOf(b))throw fail('SETTINGS_CHANGED','检索设置已改变')
-    const sourceDocs=data.documents.filter(d=>visible(current,d.path,args.question===true,args.includePrivate===true) &&
-      [d.path,...(d.referencePaths||[])].some(p=>(!args.path||p===args.path) && (!args.direct||args.prefix===undefined||path.posix.dirname(p)===(args.prefix||'.')) && (!args.prefix||p===args.prefix||p.startsWith(args.prefix.replace(/\/$/,'')+'/'))) && (!args.layer||args.layer===d.layer) &&
+    const inScope=d=>(!association || association.paths.has(d.path)) && visible(current,d.path,args.question===true,args.includePrivate===true) &&
+      [d.path,...(d.referencePaths||[])].some(p=>matchesSearchPath(p,args)) && (!args.layer||args.layer===d.layer) &&
       (!args.extension||args.extension===d.extension) && (!args.kind||args.kind===d.kind) && (!args.tag||d.tags?.includes(args.tag)) &&
-      (!args.after||d.mtimeMs>=Date.parse(args.after)) && (!args.before||d.mtimeMs<Date.parse(args.before)+86400000))
+      (!args.after||d.mtimeMs>=Date.parse(args.after)) && (!args.before||d.mtimeMs<Date.parse(args.before)+86400000)
+    const sourceDocs=data.documents.filter(inScope)
     const {dir,manifest,revision:manifestRevision}=await manifestOf(b,embedding), catalogStarted=performance.now()
     const scope=hash(JSON.stringify([b.key,b.root,versionOf(b),config.revision,modelKey(embedding),CHUNK_VERSION,args.question===true,args.includePrivate===true,config.allowPrivateCloud]))
     const signature=hash(JSON.stringify([scope,manifestRevision,sourceDocs.map(d=>[d.path,d.revision,d.chunkSignature,d.title,d.tags,d.private])]))
@@ -425,10 +463,11 @@ export function createRetrieval({ stateDir, binding, loadDocuments, visible, ver
     const nextId=()=>refs.length
     // Full-document exact matching remains independent of segmentation: even a
     // phrase longer than the overlap must survive a chunk boundary.
+    const needles=[query,...[...query.matchAll(/["“]([^"”]+)["”]/gu)].map(m=>m[1])].map(text=>({text,lower:text.toLowerCase()}))
     for(const d of sourceDocs) {
-      const needles=[query,...[...query.matchAll(/["“]([^"”]+)["”]/gu)].map(m=>m[1])]
-      for(const needle of needles) {
-        const at=d.text.toLowerCase().indexOf(needle.toLowerCase())
+      const lowerText=d.text.toLowerCase()
+      for(const {text:needle,lower} of needles) {
+        const at=lowerText.indexOf(lower)
         if(at<0||d.chunks.some(c=>c.start<=at&&c.end>=at+needle.length))continue
         const base=d.chunks.find(c=>c.start<=at&&c.end>at)||d.chunks[0]
         if(!base)continue
@@ -437,13 +476,13 @@ export function createRetrieval({ stateDir, binding, loadDocuments, visible, ver
       }
     }
     // Name-only binary sources are still discoverable; never embed bytes.
-    for(const d of data.names||[]) if(visible(current,d.path,args.question===true,args.includePrivate===true) && (!args.prefix||d.path===args.prefix||d.path.startsWith(args.prefix.replace(/\/$/,'')+'/')) && (!args.path||args.path===d.path) && (!args.layer||args.layer===d.layer) && (!args.extension||args.extension===d.extension) && (!args.kind||args.kind===d.kind) && (!args.tag||d.tags?.includes(args.tag)) && (!args.after||d.mtimeMs>=Date.parse(args.after)) && (!args.before||d.mtimeMs<Date.parse(args.before)+86400000) && !args.question) {
+    if(!args.question)for(const d of data.names||[]) if(inScope(d)) {
       const id=nextId(); records.push({id,path:d.path,title:d.title,text:d.path,section:0});refs.push({d,c:null})
     }
     timings.catalogMs=performance.now()-catalogStarted
     const vectors=await vectorPromise; let warning=vectors.warning||''
     if(vectors.vector && vectors.vector.length!==manifest.dimension) {delete vectors.vector;warning='向量索引尚未就绪或维度已改变，已使用全文'}
-    const result=await ranking.run({catalog:{revision:catalog.revision,scope:catalog.scope,records:catalog.records,bytes:catalog.bytes},allowedIds:catalog.allowedIds,records,query,vector:vectors.vector,vectorDir:dir,dimension:manifest.dimension,mode,useCache:args.useCache!==false},signal)
+    const result=await ranking.run({diverse:!args.path,catalog:{revision:catalog.revision,scope:catalog.scope,records:catalog.records,bytes:catalog.bytes},allowedIds:catalog.allowedIds,records,query,vector:vectors.vector,vectorDir:dir,dimension:manifest.dimension,mode,useCache:args.useCache!==false},signal)
     timings.queueWaitMs=result.transport.queueWaitMs
     if(result.vectorErrors.length)warning='部分向量分片缺失或损坏，全文结果仍可用，请重建'
     let ranked=result.ranked, reranked=false
@@ -461,15 +500,53 @@ export function createRetrieval({ stateDir, binding, loadDocuments, visible, ver
     }
     timings.rerankMs=performance.now()-rerankStarted
     const verifyStarted=performance.now()
-    const items=[], perDoc=new Map(), limit=Math.max(1,Math.min(500,Number(args.limit)||20)), offset=Math.max(0,Number(args.offset)||0)
+    const items=[], perDoc=new Map(), limit=Math.max(1,Math.min(500,Math.trunc(Number(args.limit)||20))), offset=Math.max(0,Math.trunc(Number(args.offset)||0))
     let remaining=48*1024
     const verified=new Map()
-    for(const r of ranked) {
+    // Ordinary lists have one result per path. Keep all hits for a selected
+    // document together so ranges still merge, but don't open off-page files.
+    // For questions, prefer one hit per document within each exactness tier.
+    let total=ranked.length, nextOffset=offset
+    let candidates=ranked
+    if(args.question && !args.path) {
+      const seen=new Set(), first=[], rest=[]
+      for(const hit of ranked){
+        const file=refs[hit.id].d.path
+        ;(seen.has(file)?rest:first).push(hit)
+        seen.add(file)
+      }
+      candidates=first.concat(rest).sort((a,b)=>Number(b.exact)-Number(a.exact))
+    } else if(!args.question) {
+      const groups=new Map()
+      for(const r of ranked) {
+        const {d}=refs[r.id]
+        if(!groups.has(d.path))groups.set(d.path,{d,hits:[]})
+        groups.get(d.path).hits.push(r)
+      }
+      const ordered=[...groups.values()]
+      if(args.sort==='name')ordered.sort((a,z)=>a.d.path.localeCompare(z.d.path))
+      if(args.sort==='modified')ordered.sort((a,z)=>z.d.mtimeMs-a.d.mtimeMs||a.d.path.localeCompare(z.d.path))
+      total=ordered.length
+      candidates=[]
+      let accepted=0
+      while(nextOffset<total && accepted<limit) {
+        if(signal?.aborted)throw fail('CANCELED','检索已取消')
+        const batch=ordered.slice(nextOffset,nextOffset+Math.min(8,limit-accepted))
+        nextOffset+=batch.length
+        const valid=await Promise.all(batch.map(({d,hits})=>!refs[hits[0].id].c || verifyDocument(b,d.path,d.revision).catch(()=>false)))
+        for(const [i,{d,hits}] of batch.entries()) {
+          verified.set(d.path,valid[i]); candidates.push(...hits)
+          if(valid[i])accepted++
+        }
+      }
+    }
+    for(const r of candidates) {
       const {d,c}=refs[r.id]
       if(!args.path && (perDoc.get(d.path)||0)>=2)continue
       if(c&&!verified.has(d.path))verified.set(d.path,verifyDocument(b,d.path,d.revision).catch(()=>false))
       if(c && !(await verified.get(d.path))) {dirty=true;cache.delete(b.key+'\0'+d.path);warning='部分来源已改变，请重新检索；未返回旧片段';continue}
-      const range=c?expandRange(d.text,c):{start:0,end:0,line:null,text:'',headings:[],more:false}
+      const range=c?(args.question?evidenceRange(d,c,query,Math.min(12*1024,remaining)):expandRange(d.text,c)):{start:0,end:0,line:null,text:'',headings:[],more:false}
+      if(!range)continue
       const existing=items.find(x=>x.path===d.path && x.revision===d.revision && range.start<=x.end && range.end>=x.start)
       if(existing) {
         const start=Math.min(existing.start,range.start),end=Math.max(existing.end,range.end),union=d.text.slice(start,end),delta=bytes(union)-bytes(existing.text||'')
@@ -485,18 +562,18 @@ export function createRetrieval({ stateDir, binding, loadDocuments, visible, ver
         if(document){document.ranges.push({start:range.start,end:range.end,line:range.line});document.channels=[...new Set([...document.channels,...r.channels])];perDoc.set(d.path,(perDoc.get(d.path)||0)+1);continue}
       }
       if(args.question && (!c||remaining<=0))continue
-      if(args.question && bytes(range.text)>remaining) {range.text=byteSlice(range.text,remaining);range.end=range.start+range.text.length;range.more=true}
       if(args.question)remaining-=bytes(range.text)
       perDoc.set(d.path,(perDoc.get(d.path)||0)+1)
       items.push({...d,text:undefined,chunks:undefined,sections:undefined,rankingChunks:undefined,...range,snippet:range.text?byteSlice(d.text.slice(Math.max(range.start,c.start-80),range.end),600):'仅名称可检索',score:r.score,channels:r.channels,reranked,contentTruncated:range.more,chunk:c,ranges:[{start:range.start,end:range.end,line:range.line}]})
       if(args.question && items.length>=offset+limit)break
     }
-    for(const file of new Set(items.filter(i=>i.chunk).map(i=>i.path))){const d=sourceDocs.find(d=>d.path===file);if(!await verifyDocument(b,file,d.revision))throw fail('FILE_CHANGED','来源在检索期间改变，请重新检索')}
-    await assertCurrent(b,config.revision,signal)
-    if(!args.question) {
-      if(args.sort==='name')items.sort((a,z)=>a.path.localeCompare(z.path))
-      if(args.sort==='modified')items.sort((a,z)=>z.mtimeMs-a.mtimeMs||a.path.localeCompare(z.path))
+    const files=[...new Set(items.filter(i=>i.chunk).map(i=>i.path))]
+    for(let i=0;i<files.length;i+=8) {
+      const valid=await Promise.all(files.slice(i,i+8).map(file=>verifyDocument(b,file,currentDocs.get(file).revision)))
+      if(valid.includes(false))throw fail('FILE_CHANGED','来源在检索期间改变，请重新检索')
     }
+    const finalBinding=await assertCurrent(b,config.revision,signal)
+    if(association && finalBinding.fileCatalog?.revision!==b.fileCatalog?.revision)throw fail('SETTINGS_CHANGED','分类已改变，请重新检索')
     timings.verifyAndResultsMs=performance.now()-verifyStarted;timings.totalMs=performance.now()-searchStarted
     const covered=catalog.records.filter(r=>r.slot!=null).length,chunkCount=catalog.records.length+records.length
     const semanticUsed=Boolean(vectors.vector&&result.semantic>0)
@@ -508,38 +585,49 @@ export function createRetrieval({ stateDir, binding, loadDocuments, visible, ver
     steps.push('按文档与原文范围去重')
     if(reranked)steps.push(`API 重排序（${config.rerank.model}）`)
     steps.push('原文版本校验及章节、相邻上下文扩展')
-    const retrievalTrace={requestedMode:mode,embeddingModel:semanticUsed?embedding.model:null,fulltext:true,semantic:semanticUsed,crossRounds:result.crossRounds,reranked,steps,warning,timings,transport:result.transport,scan:data.scanMetrics}
+    if(association)steps.unshift(association.step)
+    const retrievalTrace={association:association?.step,requestedMode:mode,embeddingModel:semanticUsed?embedding.model:null,fulltext:true,semantic:semanticUsed,crossRounds:result.crossRounds,reranked,steps,warning,timings,transport:result.transport,scan:data.scanMetrics}
     const history=traces.get(b.key)||[];history.push({at:now(),...retrievalTrace,cache:result.cache});traces.set(b.key,history.slice(-10))
-    return {cache:{...result.cache,queryRequestMerged:Boolean(vectors.requestMerged),manifest:{...manifestMetrics,...manifests.stats()}},retrievalTrace,retrievalDisclosure:retrievalDisclosure(retrievalTrace,b.preferences?.showRetrievalProcess!==false),items:items.slice(offset,offset+limit),total:args.question?ranked.length:items.length,offset,limit,mode:canVector&&!vectors.vector?'fulltext':mode,crossRounds:result.crossRounds,warning,
-      coverageNote:`全文覆盖 ${sourceDocs.length} 份资料、${chunkCount} 个片段；其中 ${covered} 个片段已向量化；仅名称 ${data.nameOnly} 份；读取失败 ${data.errors.length} 份。${warning}`,
-      coverage:{documents:sourceDocs.length,chunks:chunkCount,vectors:covered,nameOnly:data.nameOnly,errors:data.errors.length},more:args.question?ranked.length>items.length:items.length>offset+limit}
+    return {cache:{...result.cache,queryRequestMerged:Boolean(vectors.requestMerged),manifest:{...manifestMetrics,...manifests.stats()}},retrievalTrace,retrievalDisclosure:retrievalDisclosure(retrievalTrace,b.preferences?.showRetrievalProcess!==false),items:args.question?items.slice(offset,offset+limit):items,total,offset,limit,...(args.question?{}:{nextOffset,totalIsCandidateCount:true}),mode:canVector&&!vectors.vector?'fulltext':mode,crossRounds:result.crossRounds,warning,
+      coverageNote:`${association ? association.step+'内 '+association.paths.size+' 份原件；' : ''}全文覆盖 ${sourceDocs.length} 份资料、${chunkCount} 个片段；其中 ${covered} 个片段已向量化；仅名称 ${data.nameOnly} 份；读取失败 ${data.errors.length} 份。${warning}`,
+      coverage:{documents:sourceDocs.length,chunks:chunkCount,vectors:covered,nameOnly:data.nameOnly,errors:data.errors.length},more:args.question?ranked.length>items.length:nextOffset<total}
   }
   async function reconcile(b) {
     await ensureStorage(b)
     let config=await configuration(b)
-    const raw=await readJson(path.join(directory(b),'active.json'),null)
+    const raw=await readJson(path.join(directory(b),'active.json'),null).catch(e=>{if(e.code==='STATE_CORRUPT')return null;throw e})
     let compatible=true,from=null
     if(raw){
       const validKey=/^[a-f0-9]{32}$/.test(raw.key||'')
-      const old=validKey?await readJson(await safePath(b.root,path.relative(b.root,path.join(directory(b),raw.key,'manifest.json')).replaceAll('\\','/'),{missing:true}),{}).catch(()=>({})):{}
-      compatible=Boolean(validKey&&raw.embedding&&raw.key===modelKey(raw.embedding)&&old.format===1&&(raw.chunkVersion==null||raw.chunkVersion===CHUNK_VERSION)&&(raw.format==null||raw.format===1))
+      const old=validKey?await readJson(await safePath(b.root,path.relative(b.root,path.join(directory(b),raw.key,'manifest.json')).replaceAll('\\','/'),{missing:true}),null).catch(()=>({})):{}
+      compatible=Boolean(validKey&&raw.embedding&&raw.key===modelKey(raw.embedding)&&(old?.format===1||(!old&&raw.dimension===0))&&(raw.chunkVersion==null||raw.chunkVersion===CHUNK_VERSION)&&(raw.format==null||raw.format===1))
       if(!compatible)from=raw.key
     }
     const target=await manifestOf(b,config.embedding)
-    if(target.manifest.corrupt)from=modelKey(config.embedding)
-    if(from&&config.upgradeFrom!==from){
-      if(running){running.controller.abort();await running.promise}
+    if(target.manifest.corrupt){from=modelKey(config.embedding);compatible=false}
+    // A compatible manifest alone is not enough: missing/truncated vector
+    // shards must not be counted as reusable inputs after an update.
+    if(config.enabled && !target.manifest.corrupt && target.manifest.nextSlot>0){
+      const {nextSlot,dimension}=target.manifest
+      for(let slot=0;slot<nextSlot;slot+=4096){
+        const file=path.join(target.dir,'vectors-'+(slot/4096)+'.bin')
+        const info=await lstat(file).catch(e=>{if(e.code!=='ENOENT')throw e;return null})
+        if(!dimension || !info?.isFile() || info.size<Math.min(4096,nextSlot-slot)*dimension*4){from=modelKey(config.embedding);compatible=false;break}
+      }
+    }
+    if(config.enabled && from&&config.upgradeFrom!==from){
+      if(running?.key===b.key){running.controller.abort();await running.promise}
       await locked(configFile(b),async()=>{
         const next=await configuration(b)
         if(next.revision!==config.revision)throw fail('CONFLICT','检索设置已改变，请重试升级')
         next.embedding.generation=hash('upgrade:'+from+':'+now()).slice(0,16);next.upgradeFrom=from;next.revision++
         const previous=await readJson(path.join(directory(b),'progress.json'),{})
-        await atomicJson(configFile(b),next);await atomicJson(path.join(directory(b),'progress.json'),{state:previous.state==='paused'?'paused':next.enabled?'waiting':'disabled'});config=next
+        await atomicJson(configFile(b),next);await atomicJson(path.join(directory(b),'progress.json'),previous.state==='paused'?{state:'paused',code:previous.code}:{state:'waiting'});config=next
       })
     }
     const active=await activeOf(b),requiresBuild=config.enabled&&(!active||active.key!==modelKey(config.embedding))
-    if(requiresBuild)await start(b)
-    const progress=await readJson(path.join(directory(b),'progress.json'),{})
+    if(requiresBuild && running?.key!==b.key)await start(b)
+    const progress=running?.key===b.key?job:await readJson(path.join(directory(b),'progress.json'),{})
     return {format:1,chunkVersion:CHUNK_VERSION,modelFingerprint:modelKey(config.embedding),activeGeneration:active?.key||null,compatible,requiresBuild,state:requiresBuild?(progress.state||'waiting'):config.enabled?'current':'disabled',storagePath:directory(b),fallback:compatible&&active?'compatible-active-index':'current-source-fulltext'}
   }
   const timer=setInterval(()=>void automatic().catch(()=>{}),30000);timer.unref?.()
@@ -570,7 +658,7 @@ export function createRetrieval({ stateDir, binding, loadDocuments, visible, ver
     async expand(b,args){
       b=await decorate(b)
       if(!visible(b,args.path))throw fail('PRIVATE_HIDDEN','资料不可见')
-      const data=await documents(b), d=data.documents.find(x=>x.path===args.path)
+      const data=await documents(b,false,null,{path:args.path}), d=data.documents.find(x=>x.path===args.path)
       if(!d)throw fail('NOT_FOUND','来源不存在或不是可读取文本')
       if(args.revision!==d.revision || !(await verifyDocument(b,d.path,d.revision)))throw fail('FILE_CHANGED','来源已改变，请重新检索')
       const at=Math.max(0,Number(args.start)||0),c=d.chunks.find(x=>x.end>at)||d.chunks.at(-1)
@@ -578,8 +666,21 @@ export function createRetrieval({ stateDir, binding, loadDocuments, visible, ver
       const range=expandRange(d.text,c);await assertCurrent(b,null)
       return {path:d.path,title:d.title,revision:d.revision,...range,nextStart:range.end<d.text.length?range.end:null,previousStart:range.start>0?Math.max(0,range.start-2000):null}
     },
-    reconcile:async b=>reconcile(await decorate(b)),
-    async search(b,args){
+    async reconcile(b) {
+      const profiles=getProfiles()
+      if(profiles.length===1)return reconcile(await decorate(b))
+      // Check both independent stores, but never rebuild a shared store twice.
+      const reports={},seen=new Set()
+      for(const profile of profiles)await scope.run(profile,async()=>{
+        const current=await decorate(b), dir=directory(current)
+        if(seen.has(dir) || !(await configuration(current)).enabled)return
+        seen.add(dir);reports[profile]=await reconcile(current)
+      })
+      const rows=Object.values(reports)
+      const primary=rows.find(r=>r.requiresBuild&&['failed','paused'].includes(r.state))??rows.find(r=>r.requiresBuild)??rows[0]
+      return {...(primary??{format:1,chunkVersion:CHUNK_VERSION,requiresBuild:false,state:'disabled'}),profiles:reports}
+    },
+    async search(b,args,association=null){
       b=await decorate(b)
       if(stopped)throw fail('CANCELED','检索已关闭')
       if(policyPurging)throw fail('SETTINGS_CHANGED','索引排除策略正在更新，请稍后重试')
@@ -588,7 +689,7 @@ export function createRetrieval({ stateDir, binding, loadDocuments, visible, ver
       if(activeQueries>=maxConcurrentQueries)throw fail('SEARCH_BUSY','并发检索已达工作预算，请稍后重试')
       const controller = new AbortController(); queries.add(controller)
       const input = { ...args, signal: args.signal ? AbortSignal.any([args.signal, controller.signal]) : controller.signal }
-      activeQueries++;try{return await (resources ? resources.foreground(() => search(b,input)) : search(b,input))}finally{activeQueries--;queries.delete(controller)}
+      activeQueries++;try{return await (resources ? resources.foreground(() => search(b,input,association)) : search(b,input,association))}finally{activeQueries--;queries.delete(controller)}
     },automatic,
     async dispatch(b,args,caller) {
       b=await decorate(b)
@@ -596,10 +697,11 @@ export function createRetrieval({ stateDir, binding, loadDocuments, visible, ver
       await ensureStorage(b)
       if(args.op==='retrieval.trace')return {traces:traces.get(b.key)||[]}
       if(args.op==='retrieval.get')return status(b,args.lightweight===true)
-      if(['retrieval.save','retrieval.test','retrieval.import'].includes(args.op))return stageConfig(b,args)
+      if(['retrieval.save','retrieval.save-key','retrieval.test','retrieval.import'].includes(args.op))return stageConfig(b,args)
       if(args.op==='retrieval.pause'){if(running?.key===b.key){running.controller.abort();await running.promise}const paused={...await readJson(path.join(directory(b),'progress.json'),{}),state:'paused',code:undefined};await atomicJson(path.join(directory(b),'progress.json'),paused);return {paused:true}}
       if(args.op==='retrieval.resume'||args.op==='retrieval.retry') {await atomicJson(path.join(directory(b),'progress.json'),{state:'waiting'});return start(b,true)}
       if(args.op==='retrieval.rebuild') {
+        if(!(await configuration(b)).enabled)throw fail('API_CONFIG','请先启用向量检索')
         if(running?.key===b.key){running.controller.abort();await running.promise}
         // Preserve the old active generation until the replacement is ready.
         const config=await configuration(b);config.embedding.generation=hash(String(now())).slice(0,16);config.revision++

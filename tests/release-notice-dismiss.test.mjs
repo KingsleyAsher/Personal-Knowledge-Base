@@ -144,6 +144,19 @@ test('legacy pending records on an already installed version are retired without
 })
 
 
+test('3.2.3 upgrades show the 3.3.0 index changes until dismissed, not on a fresh install', () => {
+  const p = api(), store = storage('3.2.3')
+  const notice = p.loadReleaseNotices(store, '3.3.0')
+  assert.equal(notice.fromVersion, '3.2.3')
+  assert.deepEqual(versions(notice), ['3.3.0'])
+  const text = notice.releases[0].items.join(' ')
+  for (const item of ['自动检查索引', '学科:数学', '保存向量 API Key', '分块预览']) assert.ok(text.includes(item))
+  assert.equal(p.loadReleaseNotices(store, '3.3.0').fromVersion, '3.2.3')
+  p.acknowledgeReleaseNotice(store, notice)
+  assert.equal(p.loadReleaseNotices(store, '3.3.0'), null)
+  assert.equal(p.loadReleaseNotices(storage(), '3.3.0'), null)
+})
+
 test('forced 3.2.1 notice appears for patch upgrades and fresh installations then stays dismissed', () => {
   const p = api()
   const upgraded = p.loadReleaseNotices(storage('3.2.0'), '3.2.1')

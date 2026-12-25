@@ -102,7 +102,9 @@ function wire(){
  register('commit',a=>writeCall('desktop.commit',{planId:a.planId,...(a.text===undefined?{}:{text:a.text})},a.requestId));
  register('search',async a=>{
   if(a.mode==='name')return manager.call('desktop.search',a);
-  const r=await manager.call('workspace.read',{operation:{op:'search.list',q:a.query,mode:'body',retrievalMode:a.retrievalMode??'hybrid',limit:100}}),items=[];
+  const r=await manager.call('workspace.read',{operation:{op:'search.list',q:a.query,mode:'body',retrievalMode:a.retrievalMode??'hybrid',limit:a.compact===true?12:100,offset:a.offset??0,includeDesktopMetadata:true}}),items=[];
+  if(r.desktopMetadata===true)return r;
+  // Older services ignore the metadata flag.
   for(const row of r.items??[]){try{const f=await manager.call('desktop.stat',{path:row.path});items.push({...f,snippet:row.snippet,score:row.score});}catch(e){if(!['NOT_FOUND','ENOENT','FORBIDDEN'].includes(e.code))throw e;}}
   return {...r,items};
  });

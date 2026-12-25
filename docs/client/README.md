@@ -9,7 +9,7 @@
 
 A local-first Windows knowledge workspace for reading, editing and connecting your files. Use it independently, or connect it to DeepSeek Harness (DSH) and the [Personal Knowledge Base plugin](https://github.com/KingsleyAsher/Personal-Knowledge-Base).
 
-**Client 2.0.3 · Shared plugin source 3.2.3 · Windows x64**
+**Client 2.0.3 · Shared plugin source 3.3.0 · Windows x64**
 
 ## Your files, in one workspace
 
@@ -45,11 +45,11 @@ See [build instructions](DEVELOPMENT.en.md). The repository includes the Electro
 
 ## Verification boundaries
 
-Validation scope / 验证范围：[Client 2.0.3 notes](../releases/client-2.0.3.en.md) · [Plugin 3.2.3 notes](../releases/plugin-3.2.3.en.md). 历史界面验收不等于本次正式安装验证。
+Validation scope / 验证范围：[Client 2.0.3 notes](../releases/client-2.0.3.en.md) · [Plugin 3.3.0 notes](../releases/plugin-3.3.0.en.md). 历史界面验收不等于本次正式安装验证。
 
 MIT licensed; bundled third-party components retain their own licenses. See [third-party notices](THIRD-PARTY-NOTICES.md).
 
 Update policy: every eligible version in the selected channel updates automatically, including majors and previews. The client online executor remains unfinished; see [version policy](../../VERSIONING.en.md).
 
 
-Paired payload / 配套插件：**3.2.3**。[原件索引架构](../ORIGINAL-FILE-INDEX-ARCHITECTURE.md)。
+Paired payload / 配套插件：**3.3.0**。[原件索引架构](../ORIGINAL-FILE-INDEX-ARCHITECTURE.md)。

@@ -71,8 +71,16 @@ async function scanShard(file, rows, dimension, visit, metrics, scratch) {
 }
 const lexicalOrder=(a,b)=>Number(b.exact)-Number(a.exact)||b.score-a.score||a.id-b.id
 const semanticOrder=(a,b)=>b.score-a.score||a.id-b.id
-function offer(rows,item,limit,compare) {
+function offer(rows,item,limit,compare,diverse) {
  if(rows.length===limit&&compare(item,rows[rows.length-1])>=0)return
+ // Apply the cap before channel and shard truncation, not after fusion.
+ if(diverse){
+   let count=0
+   for(let i=0;i<rows.length;i++)if(rows[i].path===item.path && ++count===2){
+     if(compare(item,rows[i])>=0)return
+     rows.splice(i,1);break
+   }
+ }
  let low=0,high=rows.length
  while(low<high){const mid=(low+high)>>>1;if(compare(item,rows[mid])<0)high=mid;else low=mid+1}
  rows.splice(low,0,item);if(rows.length>limit)rows.pop()
@@ -85,7 +93,7 @@ function lexicalData(record,enabled) {
  if(enabled&&data.memoryBytes<=CATALOG_LIMIT){lexicalCache.set(key,data);lexicalBytes+=data.memoryBytes;while(lexicalBytes>CATALOG_LIMIT||lexicalCache.size>32768){const first=lexicalCache.keys().next().value;lexicalBytes-=lexicalCache.get(first).memoryBytes;lexicalCache.delete(first)}}
  return {...data,hit:false}
 }
-export async function rank({ records = [], query, vector, vectorDir, dimension, mode = 'hybrid', focused = false, useCache = true, catalogUpdate, catalogRevision, allowedIds, clearCaches: reset }) {
+export async function rank({ records = [], query, vector, vectorDir, dimension, mode = 'hybrid', focused = false, diverse = false, useCache = true, catalogUpdate, catalogRevision, allowedIds, clearCaches: reset }) {
   const started = performance.now(), metrics = { shardHits:0, shardReads:0, vectorBytesRead:0, vectorReadCalls:0, streamedShards:0, vectorWindowPeakBytes:0, vectorReadMs:0, vectorCheckMs:0, vectorDotMs:0 }
   if(reset)clearCaches()
   let catalogHit = false
@@ -118,7 +126,7 @@ export async function rank({ records = [], query, vector, vectorDir, dimension, 
     }
     return ((mode === 'exact' ? substring || exact : score > 0) || exact) ? { id: r.id, score, exact, path: r.path, section: r.section } : null
   }
-  for(const r of documents){const row=lexicalRow(r);if(row){lexicalCount++;offer(lexical,row,80,lexicalOrder)}}
+  for(const r of documents){const row=lexicalRow(r);if(row){lexicalCount++;offer(lexical,row,80,lexicalOrder,diverse)}}
   metrics.lexicalMs=performance.now()-lexicalStarted
   const semantic = [], localSemantic = [], byShard = new Map(), vectorErrors = new Set(),paths = new Set(lexical.slice(0,10).map(r=>r.path))
   if (vector && dimension) {
@@ -146,7 +154,7 @@ export async function rank({ records = [], query, vector, vectorDir, dimension, 
         const values=LITTLE_ENDIAN&&(buf.byteOffset+base)%4===0?new Float32Array(buf.buffer,buf.byteOffset+base,dimension):null
         let score = 0, valid = true
         for (let i = 0; i < dimension; i++) { const x = values?values[i]:buf.readFloatLE(base + i * 4); if (!Number.isFinite(x)) { valid = false; break }; score += vector[i] * x }
-        if (valid) { const row={ id:r.id,score,path:r.path,section:r.section };validCount++;offer(best,row,80,semanticOrder);if(paths.has(r.path))offer(local,row,20,semanticOrder) }
+        if (valid) { const row={ id:r.id,score,path:r.path,section:r.section };validCount++;offer(best,row,80,semanticOrder,diverse);if(paths.has(r.path))offer(local,row,20,semanticOrder,diverse) }
         metrics.vectorDotMs+=performance.now()-dotStarted
       }
       try {
@@ -155,15 +163,15 @@ export async function rank({ records = [], query, vector, vectorDir, dimension, 
         else {const buf=await shardBuffer(file,useCache,metrics);for(const r of rows)visit(r,buf,(r.slot%4096)*dimension*4)}
       }catch{vectorErrors.add(shard);continue}
       semanticCount+=validCount
-      for(const row of best)offer(semantic,row,80,semanticOrder)
-      for(const row of local)offer(localSemantic,row,20,semanticOrder)
+      for(const row of best)offer(semantic,row,80,semanticOrder,diverse)
+      for(const row of local)offer(localSemantic,row,20,semanticOrder,diverse)
     }
   }
   const l = lexical.slice(0,80), s = semantic.slice(0,80)
   // Exactly one cross supplement: search lexically within semantic sections;
   // search semantically within lexical documents. No generated queries.
   const sections = new Set(s.slice(0,10).map(r => r.path + '\0' + r.section)),localLexical=[]
-  for(const r of documents)if(sections.has(r.path+'\0'+r.section)){const row=lexicalRow(r);if(row)offer(localLexical,row,20,lexicalOrder)}
+  for(const r of documents)if(sections.has(r.path+'\0'+r.section)){const row=lexicalRow(r);if(row)offer(localLexical,row,20,lexicalOrder,diverse)}
   metrics.retainedLexicalScores=lexical.length+localLexical.length;metrics.retainedSemanticScores=semantic.length+localSemantic.length
   const fused = new Map()
   const add = (rows, channel) => rows.forEach((r, i) => {

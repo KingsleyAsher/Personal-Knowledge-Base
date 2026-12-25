@@ -3,7 +3,7 @@
 function createWorkbenchUI({ react: R, e, api: rawApi, ctx: getContext, Overview, Flows, Parsing, BuildBadge, version, projectRecordUrl, portal, ReferenceChip, organizeInbox, themeCss = '', eventSubscribe }) {
   const api = async (body, signal) => {
     if (signal?.aborted) throw new Error('操作已取消')
-    let out = await rawApi(body)
+    let out = await rawApi(body, undefined, signal)
     if(body.op?.startsWith('memory.')&&out?.pending){const taskId=out.taskId,until=Date.now()+25000;while(out.pending){if(Date.now()>until)throw new Error('记忆操作结果未确认，请刷新查看；操作不会自动重发');await new Promise(resolve=>setTimeout(resolve,180));if(signal?.aborted)throw new Error('操作已取消');out=await rawApi({op:'memory.result',taskId});if(out?.ok===false)break}}
     if (signal?.aborted) throw new Error('操作已取消')
     if (!out || out.ok === false) throw Object.assign(new Error(out?.error || out?.reason || '操作失败'), { code: out?.code })
@@ -602,14 +602,38 @@ body[data-ds-dark-theme]{--kbw-bg:#151718;--kbw-surface:#1d2024;--kbw-fg:#eef1f4
       open ? e('div', { className: 'kbw-dir-children' }, error || (children === null ? '读取中…' : children.map(c => e(TreeNode, { key: c.path, path: c.path, label: c.name + ' ' + c.files, onSelect, kbId, policy })))) : null)
   }
 
+  const previewable = /\.(png|jpe?g|webp|gif|bmp|avif|pdf)$/i
+  async function loadMedia(file, base, current, signal) {
+    let offset = 0, fingerprint, total, mime, revision
+    const parts = []
+    do {
+      const m = await api({ op: 'atlas.media', path: file, ...base, offset, ...(offset ? { fingerprint } : {}) }, signal)
+      if (!current()) return null
+      const legacy = !offset && m.offset === undefined && m.total === undefined
+      const raw = atob(m.base64)
+      if (!offset) {
+        total = legacy ? raw.length : m.total
+        mime = m.mime; revision = m.revision; fingerprint = m.fingerprint
+        if (!Number.isSafeInteger(total) || total <= 0 || total > 32 * 1024 * 1024 || !revision) throw Error('文件为空或预览信息无效')
+      }
+      if (!raw.length || offset + raw.length > total || (!legacy && (!fingerprint || m.fingerprint !== fingerprint || m.offset !== offset || m.total !== total || m.mime !== mime))) throw Error('预览数据不完整或文件已更改，请重新打开')
+      const bytes = new Uint8Array(raw.length)
+      for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i)
+      parts.push(bytes); offset += bytes.length
+    } while (offset < total)
+    return { blob: new Blob(parts, { type: mime }), mime, revision }
+  }
+
   function PDFReader({ media, page, setPage, annotations, onSelection }) {
     const [doc, setDoc] = R.useState(null), [error, setError] = R.useState(''), [regionMode, setRegionMode] = R.useState(false), [dimension, setDimension] = R.useState({ width: 600, height: 800 })
     const canvas = R.useRef(null), textLayer = R.useRef(null), stage = R.useRef(null), regionStart = R.useRef(null)
     R.useEffect(() => {
       let live = true, task
-      import('/kb-core/pdfjs.mjs').then(pdfjs => {
+      import('/kb-core/pdfjs.mjs').then(async pdfjs => {
+        if (!live) return
+        const bytes = new Uint8Array(await media.blob.arrayBuffer())
+        if (!live) return
         pdfjs.GlobalWorkerOptions.workerSrc = '/kb-core/pdf.worker.mjs'
-        const bytes = Uint8Array.from(atob(media.base64), c => c.charCodeAt(0))
         task = pdfjs.getDocument({ data: bytes, isEvalSupported: false, useSystemFonts: true, cMapUrl: '/kb-core/pdf-assets/cmaps/', cMapPacked: true,
           standardFontDataUrl: '/kb-core/pdf-assets/standard_fonts/', wasmUrl: '/kb-core/pdf-assets/wasm/' })
         return task.promise.then(value => { if (live) setDoc({ value, pdfjs }) })
@@ -629,7 +653,9 @@ body[data-ds-dark-theme]{--kbw-bg:#151718;--kbw-surface:#1d2024;--kbw-fg:#eef1f4
         textLayer.current.replaceChildren()
         textLayer.current.style.setProperty('--scale-factor', '1.2')
         textLayer.current.style.setProperty('--total-scale-factor', '1.2')
-        layer = new doc.pdfjs.TextLayer({ textContentSource: await p.getTextContent(), container: textLayer.current, viewport })
+        const textContentSource = await p.getTextContent()
+        if (!live) return
+        layer = new doc.pdfjs.TextLayer({ textContentSource, container: textLayer.current, viewport })
         await layer.render()
       }
       void load().catch(e => { if (live && e.name !== 'RenderingCancelledException') setError(e.message) })
@@ -637,7 +663,7 @@ body[data-ds-dark-theme]{--kbw-bg:#151718;--kbw-surface:#1d2024;--kbw-fg:#eef1f4
     }, [doc, page])
     const rect = ev => { const box = stage.current.getBoundingClientRect(); return { x: Math.max(0, Math.min(1, (ev.clientX - box.left) / box.width)), y: Math.max(0, Math.min(1, (ev.clientY - box.top) / box.height)) } }
     return e('div', null, e('div', { className: 'kbw-actions' }, btn('上一页', () => setPage(p => Math.max(1, p - 1)), page <= 1), e('span', null, '第 ' + page + ' / ' + (doc?.value.numPages || '…') + ' 页'), btn('下一页', () => setPage(p => Math.min(doc.value.numPages, p + 1)), !doc || page >= doc.value.numPages), check('区域摘录', regionMode, setRegionMode)),
-      error ? e('p', { role: 'alert' }, 'PDF 加载失败：' + error) : null,
+      error ? e('p', { role: 'alert' }, 'PDF 加载失败：' + error) : !doc ? e('p', { role: 'status' }, '正在打开 PDF…') : null,
       e('div', { className: 'kbw-pdf-scroll' }, e('div', { className: 'kbw-pdf-page', ref: stage, style: dimension, onMouseUp: () => {
         if (regionMode) return
         const s = window.getSelection(), quote = s?.toString()
@@ -661,24 +687,30 @@ body[data-ds-dark-theme]{--kbw-bg:#151718;--kbw-surface:#1d2024;--kbw-fg:#eef1f4
     const [policyBusy, setPolicyBusy] = R.useState(false)
     const [detail, setDetail] = R.useState(null), [error, setError] = R.useState(''), [media, setMedia] = R.useState(null), [quote, setQuote] = R.useState(''), [note, setNote] = R.useState(''), [page, setPage] = R.useState(1), [important, setImportant] = R.useState(false)
     const [target, setTarget] = R.useState(''), [matches, setMatches] = R.useState([]), [relations, setRelations] = R.useState(null), [readingState, setReadingState] = R.useState('reading'), [region, setRegion] = R.useState(null), [notice, setNotice] = R.useState('')
-    const selection = R.useRef(null), sequence = R.useRef(0)
+    const selection = R.useRef(null), sequence = R.useRef(0), previewRequest = R.useRef(null)
     const base = { expectedKbId: snapshot.kbId, policyVersion: snapshot.policyVersion }
     const load = R.useCallback(async () => {
+      previewRequest.current?.abort()
+      const controller = previewRequest.current = new AbortController()
       const seq = ++sequence.current; setDetail(null); setMedia(null); setError(''); setQuote(''); setNote('')
       try {
-        const d = await api({ op: 'atlas.detail', path: file, ...base })
+        const d = await api({ op: 'atlas.detail', path: file, ...base }, controller.signal)
         if (seq !== sequence.current) return
         setDetail(d); setRelations(null); setPage(d.reading?.page || 1); setReadingState(d.reading?.status || 'reading')
-        if (/\.(png|jpe?g|webp|pdf)$/i.test(file)) {
-          const m = await api({ op: 'atlas.media', path: file, ...base })
-          if (seq !== sequence.current) return
-          const bytes = Uint8Array.from(atob(m.base64), c => c.charCodeAt(0))
-          setMedia({ url: URL.createObjectURL(new Blob([bytes], { type: m.mime })), mime: m.mime, base64: m.base64, revision: m.revision })
+        if (previewable.test(file)) {
+          const m = await loadMedia(file, base, () => seq === sequence.current, controller.signal)
+          if (m && seq === sequence.current) setMedia(m)
         }
-      } catch (err) { if (seq === sequence.current) setError(err.message) }
+      } catch (err) { if (seq === sequence.current) setError(/exceeds frame limit/i.test(err.message) ? '当前共享服务不支持大文件分块预览，请更新并重启共享服务。' : err.message) }
     }, [file, snapshot.kbId, snapshot.policyVersion])
-    R.useEffect(() => { void load(); return () => { sequence.current++ } }, [load])
-    R.useEffect(() => () => { if (media?.url) URL.revokeObjectURL(media.url) }, [media])
+    R.useEffect(() => { void load(); return () => { sequence.current++; previewRequest.current?.abort() } }, [load])
+    const image = R.useRef(null)
+    R.useEffect(() => {
+      if (!media || !image.current || media.mime === 'application/pdf') return
+      const url = URL.createObjectURL(media.blob)
+      image.current.src = url
+      return () => URL.revokeObjectURL(url)
+    }, [media])
     const write = async body => { try { const d = await api({ ...body, ...base, expectedRevision: detail?.revision }); onChanged(); await load(); setNotice(({ 'reading.progress': '阅读位置已保存', 'reading.annotate': '摘录已保存', 'reading.delete': '摘录已删除', 'review.update': '回顾计划已更新' })[body.op] || '操作已完成'); return d } catch (err) { setError(err.message) } }
     R.useEffect(() => {
       if (!detail) return
@@ -737,7 +769,7 @@ body[data-ds-dark-theme]{--kbw-bg:#151718;--kbw-surface:#1d2024;--kbw-fg:#eef1f4
       detail.capture?.note ? e('p', { className: 'kbw-preview' }, detail.capture.note) : null,
       content ? e('div', { ref: selection, className: 'kbw-preview kbw-markdown', onMouseUp: () => { const selected = window.getSelection(); if (selected && selection.current?.contains(selected.anchorNode)) { setQuote(selected.toString()); setRegion(null) } } }, e(Markdown, { text: content.text, inline: textNodes })) : null,
       content?.truncated ? e('p', { className: 'kbw-meta' }, '仅展示前 262 KB，请打开原文查看完整内容。') : null,
-      media?.mime === 'application/pdf' ? e(PDFReader, { media, page, setPage, annotations: detail.annotations, onSelection: (text, region) => { setQuote(text); setRegion(region) } }) : media ? e('img', { src: media.url, alt: detail.file.title }) : !content ? e('p', { className: 'kbw-meta' }, '此格式暂不直接预览，可沿来源关系查看解析文本。') : null,
+      media?.mime === 'application/pdf' ? e(PDFReader, { media, page, setPage, annotations: detail.annotations, onSelection: (text, region) => { setQuote(text); setRegion(region) } }) : media ? e('img', { ref: image, alt: detail.file.title, onError: () => setError('图片解码失败，请使用系统阅读器打开') }) : previewable.test(file) ? (error ? null : e('p', { role: 'status' }, '正在读取预览…')) : !content ? e('p', { className: 'kbw-meta' }, '此格式暂不直接预览，可沿来源关系查看解析文本。') : null,
       e('div', { className: 'kbw-actions' }, select('阅读状态', readingState, setReadingState, [['unread', '未读'], ['reading', '在读'], ['done', '读完']]),
         /\.pdf$/i.test(file) ? field('页码', page, v => setPage(Math.max(1, Number(v) || 1)), { type: 'number', min: 1 }) : null,
         btn('保存阅读位置', () => write({ op: 'reading.progress', path: file, page, status: readingState, position: selection.current?.scrollTop || 0 })),
@@ -1246,7 +1278,12 @@ body[data-ds-dark-theme]{--kbw-bg:#151718;--kbw-surface:#1d2024;--kbw-fg:#eef1f4
   function RetrievalSettings({ snapshot }) {
     const [data,setData]=R.useState(null), [config,setConfig]=R.useState(null), [embeddingKey,setEmbeddingKey]=R.useState(''), [rerankKey,setRerankKey]=R.useState(''), [busy,setBusy]=R.useState(false), [message,setMessage]=R.useState('')
     const current=R.useRef(true),[trace,setTrace]=R.useState([])
-    const refresh=async(lightweight=false)=>{ const d=await api({op:'retrieval.get',lightweight,expectedKbId:snapshot.kbId}); if(current.current){setData(d);setConfig(c=>c||d.config)} }
+    const [keyMessage,setKeyMessage]=R.useState('')
+    const refresh=async(lightweight=false)=>{
+      const d=await api({op:'retrieval.get',lightweight,expectedKbId:snapshot.kbId})
+      if(current.current){setData(d);setConfig(c=>c||d.config)}
+      return d
+    }
     R.useEffect(()=>{
       current.current=true
       const updates=refreshSchedule(()=>refresh(true))
@@ -1256,13 +1293,29 @@ body[data-ds-dark-theme]{--kbw-bg:#151718;--kbw-surface:#1d2024;--kbw-fg:#eef1f4
       return()=>{current.current=false;updates.dispose();window.removeEventListener('kbw-policy',changed)}
     },[snapshot.kbId])
     const change=(type,key,value)=>setConfig(c=>({...c,[type]:{...c[type],[key]:value}}))
-    const action=async(op,enable)=>{setBusy(true);setMessage('');try{
+    const saveKey=async()=>{
+      setBusy(true);setKeyMessage('正在保存向量 API Key…');setMessage('')
+      try {
+        const result=await api({op:'retrieval.save-key',expectedKbId:snapshot.kbId,expectedRevision:config.revision,
+          endpoint:config.embedding.endpoint,profile:data.profile,embeddingApiKey:embeddingKey.trim()})
+        if(!result.keySaved)throw new Error('未收到密钥保存确认，请刷新检查。')
+        setEmbeddingKey('');setKeyMessage(result.note||'向量 API Key 已加密保存。')
+        const latest=await refresh(true).catch(()=>null)
+        if(!latest || latest.config.revision!==result.revision || latest.profile!==data.profile){
+          setMessage('密钥已保存，请重新打开设置以读取最新配置。')
+        }else if(current.current){
+          setConfig(c=>({...c,revision:result.revision,profiles:latest.config.profiles,
+            embedding:{...c.embedding,credentialRef:latest.config.embedding.credentialRef}}))
+        }
+      }catch(err){setKeyMessage('未确认保存：'+err.message)}finally{setBusy(false)}
+    }
+    const action=async(op,enable)=>{setBusy(true);setMessage(op==='rebuild-local'?'正在重建本地索引…':'');try{
       const result=await api({op:'retrieval.'+op,expectedKbId:snapshot.kbId,expectedRevision:config?.revision,
-        config:{...config,...enable==null?{}:{enabled:enable}},embeddingApiKey:embeddingKey,rerankApiKey:rerankKey})
+        ...(['save','test'].includes(op)?{config:{...config,...enable==null?{}:{enabled:enable}},embeddingApiKey:embeddingKey.trim(),rerankApiKey:rerankKey.trim()}:{})})
       if(op==='test')setMessage('连接正常，向量维度 '+result.dimension)
       else {
         const messages={pause:'索引构建已暂停',resume:'已继续构建 / 重试',retry:'已提交重试',rebuild:'已开始重建向量索引',clean:'旧版本清理已完成',save:enable===false?'向量检索已停用':'配置已保存，已启用自动建库'}
-        if(op==='save'){setEmbeddingKey('');setRerankKey('')}
+        if(op==='save'){setKeyMessage(embeddingKey.trim()&&result.saved?'向量 API Key 已加密保存。':'');setEmbeddingKey('');setRerankKey('')}
         // Keep the form mounted. Task controls do not discard unsaved fields,
         // secrets or the current scroll position while status refreshes.
         const next=await api({op:'retrieval.get',expectedKbId:snapshot.kbId})
@@ -1271,6 +1324,7 @@ body[data-ds-dark-theme]{--kbw-bg:#151718;--kbw-surface:#1d2024;--kbw-fg:#eef1f4
     }catch(err){setMessage(err.message)}finally{setBusy(false)}}
     if(!config)return e('p',null,message||'正在读取检索设置…')
     const estimate=data?.estimate, progress=data?.progress
+    const endpointChanged=config.embedding.endpoint!==data?.config?.embedding.endpoint
     const canPause=['waiting','scanning','building'].includes(progress?.state), needsRetry=['failed','partial'].includes(progress?.state)
     const taskLabel=canPause?'暂停':needsRetry?'重试':progress?.state==='synced'?'已完成':!config.enabled?'未启用':'继续'
     return e('section',{className:'kbw-panel'},e('h3',null,'全文与向量协同检索'),
@@ -1280,8 +1334,9 @@ body[data-ds-dark-theme]{--kbw-bg:#151718;--kbw-surface:#1d2024;--kbw-fg:#eef1f4
       config.profiles?.length?select('已保存向量配置','',v=>{const p=config.profiles.find(x=>x.id===v);if(p)setConfig(c=>({...c,embedding:p.embedding}))},[['','选择已保存配置'],...config.profiles.map(p=>[p.id,p.embedding.model+' · '+p.embedding.endpoint])]):null,
       e('div',{className:'kbu-field-grid'},field('完整 Embedding 接口地址',config.embedding.endpoint,v=>change('embedding','endpoint',v)),
         field('向量模型名',config.embedding.model,v=>change('embedding','model',v))),
-      field('向量 API Key（留空保留已保存密钥）',embeddingKey,setEmbeddingKey,{type:'password',autoComplete:'new-password'}),
-      e('p',{className:'kbw-meta'},data?.credentialStatus?.embedding?'向量密钥已加密保存，更新插件后继续使用；留空无需重填。':'尚未保存可用的向量密钥。'),
+      field('向量 API Key（留空保留已保存密钥）',embeddingKey,v=>{setEmbeddingKey(v);setKeyMessage('')},{type:'password',disabled:busy,autoComplete:'new-password'}),
+      e('div',{className:'kbw-actions'},btn('保存向量 API Key',saveKey,busy||!embeddingKey.trim()||endpointChanged,{className:'kbw-button kbw-primary'}),
+        e('span',{className:'kbw-meta',role:'status'},endpointChanged?'接口地址已更改，请使用下方的“保存并启用自动建库”。':keyMessage||(embeddingKey?'新密钥尚未保存，仅保存密钥不会修改其他设置。':data?.credentialStatus?.embedding?'向量密钥已加密保存，留空继续使用。':'尚未保存可用的向量密钥。'))),
       check('允许私密资料发送到此向量服务',config.allowPrivateCloud,v=>setConfig(c=>({...c,allowPrivateCloud:v}))),
       e('p',{className:'kbw-meta'},'云端向量化会发送所选范围的正文；语义搜索会发送查询文本。资料展示和问答权限另行检查。'),
       e('details',null,e('summary',null,'批处理、维度与输入模板'),
@@ -1298,7 +1353,8 @@ body[data-ds-dark-theme]{--kbw-bg:#151718;--kbw-surface:#1d2024;--kbw-fg:#eef1f4
       data?.credentialStatus?.rerank?e('p',{className:'kbw-meta'},'重排序密钥已加密保存，留空继续使用。'):null,
       e('p',{className:'kbw-meta'},'通用 query + documents 接口，返回 index 与 relevance_score。未配置或失败时使用融合结果。'),
       e('div',{className:'kbw-actions','aria-label':'检索配置与索引操作'},btn('仅测试连接',()=>action('test'),busy),btn('保存并启用自动建库',()=>action('save',true),busy,{className:'kbw-button kbw-primary'}),btn('停用向量检索',()=>action('save',false),busy),
-        btn(taskLabel,()=>action(canPause?'pause':needsRetry?'retry':'resume'),busy||!config.enabled||progress?.state==='synced',{'aria-label':taskLabel+'索引构建'}),btn('重建向量索引',()=>action('rebuild'),busy),btn('清理旧版本',()=>action('clean'),busy)),
+        btn(taskLabel,()=>action(canPause?'pause':needsRetry?'retry':'resume'),busy||!config.enabled||progress?.state==='synced',{'aria-label':taskLabel+'索引构建'}),btn('重建本地索引',()=>action('rebuild-local'),busy),btn('重建向量索引',()=>action('rebuild'),busy||!data.config.enabled),btn('清理旧版本',()=>action('clean'),busy)),
+      e('p',{className:'kbw-meta'},'升级后自动检查索引，复用兼容向量。本地重建覆盖全文、引用关系、标签、分类和学科；手动重建向量会重新调用接口。'),
       e('details',{onToggle:ev=>{if(ev.currentTarget.open)api({op:'retrieval.trace',expectedKbId:snapshot.kbId}).then(r=>setTrace(r.traces||[])).catch(err=>setMessage(err.message))}},e('summary',null,'最近检索流程与计算缓存'),trace.map((t,i)=>e('p',{key:i,className:'kbw-meta'},t.steps.join(' → ')+'；分词计算复用 '+(t.cache?.lexicalHits||0)+' / '+(t.cache?.lexicalEntries||0)+'（不是整次结果缓存命中）'))),
       e('p',{role:'status'},message),
       progress?e('div',{className:'kbu-index-state'},e('p',null,'索引状态：'+progress.state+' · 本轮完成 '+(progress.completed||0)+' / '+(progress.total||0)+' · 复用 '+(progress.reused||0)+(progress.error?' · '+progress.error:'')),progress.total>0?e('progress',{'aria-label':'向量索引构建进度',value:progress.completed||0,max:progress.total}):null):null,
@@ -1602,26 +1658,43 @@ body[data-ds-dark-theme]{--kbw-bg:#151718;--kbw-surface:#1d2024;--kbw-fg:#eef1f4
       setTab(next); setSelected(nextSelected); if (next === 'relations') setRelationFocus(file || selected || '')
       if (file || directory) { setBrowse(true); setQuery(''); setOffset(0); setPrefix(directory ? file || '' : file.includes('/') ? file.slice(0, file.lastIndexOf('/')) : '') }
     }, [tab, selected, pushRoute])
-    const loadList = R.useCallback(async () => {
+    const [submitId, setSubmitId] = R.useState(0), immediate = R.useRef(false)
+    const listVisible = (tab === 'map' || tab === 'reading' && selected) && Boolean(browse || selected)
+    const loadList = R.useCallback(async signal => {
       if (!snapshot) return
       const seq = ++request.current, gen = generation.current
       setBusy(true)
       try {
         const result = await api({ op: 'atlas.list', expectedKbId: snapshot.kbId, policyVersion: snapshot.policyVersion, prefix, q: query, mode, layer: layer || undefined, extension: extension || undefined,
-          tag: tag || undefined, after: after || undefined, before: before || undefined, sort, direct, offset })
+          tag: tag || undefined, after: after || undefined, before: before || undefined, sort, direct, offset, limit: 100 }, signal)
         if (seq === request.current && gen === generation.current) setList(result)
       } catch (err) { if (seq === request.current) setError(err.message) }
       finally { if (seq === request.current) setBusy(false) }
     }, [snapshot?.kbId, snapshot?.policyVersion, snapshot?.version, prefix, query, mode, layer, extension, tag, after, before, sort, direct, offset])
-    R.useEffect(() => { const timer = setTimeout(() => { void loadList() }, 200); return () => clearTimeout(timer) }, [loadList])
+    R.useEffect(() => {
+      if (!listVisible || !snapshot) { setBusy(false); return }
+      const controller = new AbortController()
+      const timer = setTimeout(() => { void loadList(controller.signal) }, immediate.current ? 0 : 200)
+      immediate.current = false
+      return () => { request.current++; clearTimeout(timer); controller.abort() }
+    }, [loadList, listVisible, submitId])
     R.useEffect(() => { if (snapshot) try { localStorage.setItem('kbw-tab:' + snapshot.kbId, tab) } catch {} }, [tab, snapshot?.kbId])
     const openScope = p => { if (tab !== 'map' || selected || prefix !== p || !browse) pushRoute(); setTab('map'); setBrowse(true); setQuery(''); setPrefix(p); setSelected(''); setOffset(0) }
     const openFile = file => { if (selected !== file) pushRoute(); setSelected(file) }
     const closeDetail = () => canGoBack ? goBack() : setSelected('')
-    const searchSubmit = ev => { ev?.preventDefault(); setOffset(0); void loadList() }
+    const findRelated = file => {
+      pushRoute(); setBrowse(true); setSelected(''); setPrefix(''); setMode('hybrid'); setOffset(0)
+      setTag(''); setLayer(''); setExtension(''); setAfter(''); setBefore(''); setDirect(false); setSort('relevance')
+      setQuery('关联:"' + file + '"')
+    }
+    const searchSubmit = ev => {
+      ev.preventDefault(); setOffset(0); setBrowse(true)
+      immediate.current = true; setSubmitId(n => n + 1)
+    }
+    const filterChange = set => value => { set(value); setOffset(0) }
     const tabs = [['overview', '总览'], ['map', '资料目录'], ['relations', '关系网络'], ['inbox', '收件箱'], ['memory', '记忆'], ['reading', '阅读与摘录'], ['review', '回顾'], ['flows', '流程']]
     return e('div', { className: 'kbw', ref: workspaceRoot },
-      e('header', { className: 'kbw-app-header' }, e('div', { className: 'kbw-brand' }, e('span', { className: 'kbu-brand-mark' }, e(UiIcon, { name: 'book' })), e('div', null, e('strong', null, '个人知识库'), e('span', { className: 'kbw-meta' }, 'PERSONAL KNOWLEDGE'))), e('form', { className: 'kbw-global-search', onSubmit: ev => { ev.preventDefault(); pushRoute(); setTab('map'); setBrowse(true); setSelected(''); setPrefix(''); setOffset(0); void loadList() } }, e('input', { 'aria-label': '搜索资料标题或路径', placeholder: '搜索资料标题、路径或正文', value: query, onChange: ev => setQuery(ev.target.value) }), e('button', { className: 'kbw-button', type: 'submit' }, '搜索')), e('div', { className: 'kbw-actions' }, btn([e(UiIcon, { key: 'icon', name: 'upload' }), e('span', { key: 'label' }, '添加资料')], () => navigate('inbox'), false, { className: 'kbw-button kbw-primary' }), btn([e(UiIcon, { key: 'icon', name: 'trash' }), e('span', { key: 'label' }, '回收站')], () => navigate('trash'), false, { 'aria-current': tab === 'trash' }), btn([e(UiIcon, { key: 'icon', name: 'settings' }), e('span', { key: 'label' }, '设置')], () => navigate('settings'), false, { 'aria-current': tab === 'settings' }))),
+      e('header', { className: 'kbw-app-header' }, e('div', { className: 'kbw-brand' }, e('span', { className: 'kbu-brand-mark' }, e(UiIcon, { name: 'book' })), e('div', null, e('strong', null, '个人知识库'), e('span', { className: 'kbw-meta' }, 'PERSONAL KNOWLEDGE'))), e('form', { className: 'kbw-global-search', onSubmit: ev => { pushRoute(); setTab('map'); setSelected(''); setPrefix(''); searchSubmit(ev) } }, e('input', { 'aria-label': '搜索资料标题或路径', placeholder: '搜索资料标题、路径或正文', value: query, onChange: ev => filterChange(setQuery)(ev.target.value) }), e('button', { className: 'kbw-button', type: 'submit' }, '搜索')), e('div', { className: 'kbw-actions' }, btn([e(UiIcon, { key: 'icon', name: 'upload' }), e('span', { key: 'label' }, '添加资料')], () => navigate('inbox'), false, { className: 'kbw-button kbw-primary' }), btn([e(UiIcon, { key: 'icon', name: 'trash' }), e('span', { key: 'label' }, '回收站')], () => navigate('trash'), false, { 'aria-current': tab === 'trash' }), btn([e(UiIcon, { key: 'icon', name: 'settings' }), e('span', { key: 'label' }, '设置')], () => navigate('settings'), false, { 'aria-current': tab === 'settings' }))),
       e('div', { className: 'kbw-update-bar' }, e(BuildBadge)),
       e('nav', { className: 'kbw-nav', 'aria-label': '知识库功能' }, tabs.map(([id, label]) => btn(label, () => { if (id !== tab || id === 'reading' && selected) { pushRoute(); setTab(id); if (id === 'reading') setSelected(''); if (id === 'relations') setRelationFocus(selected || '') } }, false, { key: id, 'aria-current': tab === id })),
         e('span', { style: { flex: 1 } }), btn('返回上一页', goBack, !canGoBack, { 'aria-label': '返回上一页' })),
@@ -1637,24 +1710,24 @@ body[data-ds-dark-theme]{--kbw-bg:#151718;--kbw-surface:#1d2024;--kbw-fg:#eef1f4
         tab === 'memory' ? e('section',{className:'kbw-content'},e(MemoryPanel,{key:snapshot.kbId,navigate})) : null,
         tab === 'overview' ? e(Dashboard, { snapshot, navigate, openScope }) : null,
         tab === 'map' || tab === 'reading' && selected ? e(R.Fragment, null,
-          e('form', { className: 'kbw-toolbar', onSubmit: searchSubmit }, e('input', { 'aria-label': '搜索知识库', placeholder: '搜索资料标题、文件或正文', value: query, onChange: ev => { setQuery(ev.target.value); setBrowse(Boolean(ev.target.value)) } }),
+          e('form', { className: 'kbw-toolbar', onSubmit: searchSubmit }, e('input', { 'aria-label': '搜索知识库', placeholder: '关键词、标签:讲义、分类:学习与课程、学科:数学', value: query, onChange: ev => { setQuery(ev.target.value); setOffset(0); setBrowse(Boolean(ev.target.value) || !!prefix) } }),
             e('select', { 'aria-label': '搜索方式', value: mode, onChange: ev => { setMode(ev.target.value); setOffset(0) } }, e('option', { value: 'hybrid' }, '全文与向量协同'), e('option', { value: 'fulltext' }, '全文相关性'), e('option', { value: 'semantic' }, '语义向量'), e('option', { value: 'exact' }, '精确匹配'), e('option', { value: 'path' }, '文件名与路径')),
-            e('button', { type: 'submit', className: 'kbw-button', disabled: busy }, busy ? '查询中…' : '搜索'), btn('刷新', () => { void refresh({ fresh: true }) }), btn(browse ? '返回目录首页' : '浏览全部资料', () => { pushRoute(); setBrowse(!browse); setPrefix(''); setQuery(''); setSelected('') })),
-          browse || selected ? e('details', { style: { padding: '0 18px 10px' } }, e('summary', null, '筛选与排序'), e('div', { className: 'kbw-toolbar' },
+            e('button', { type: 'submit', className: 'kbw-button', disabled: busy }, busy ? '查询中…' : '搜索'), btn('刷新', () => { void refresh({ fresh: true }) }), btn(browse ? '返回目录首页' : '浏览全部资料', () => { pushRoute(); setBrowse(!browse); setPrefix(''); setQuery(''); setOffset(0); setSelected('') })),
+          browse || selected ? e('details', { style: { padding: '0 18px 10px' } }, e('summary', null, '筛选与排序'), e('p', { className:'kbw-meta' }, '例如：学科:数学 标签:讲义。只输入范围可列出原件，空格后加关键词可查正文。含空格的名称用双引号括起。'), e('div', { className: 'kbw-toolbar' },
             select('范围', layer, v => { setLayer(v); setOffset(0) }, [['', '全部文件'], ['knowledge', '知识条目'], ['deliverable', '任务成品'], ['original', '原件附件'], ['draft', '底稿']]),
-            field('扩展名', extension, setExtension), field('标签', tag, setTag), field('起始日期', after, setAfter, { type: 'date' }), field('截止日期', before, setBefore, { type: 'date' }),
-            select('排序', sort, setSort, [['name', '名称'], ['modified', '最近修改'], ['relevance', '匹配程度']]), check('仅当前层', direct, setDirect))) : null,
+            field('扩展名', extension, filterChange(setExtension)), field('标签', tag, filterChange(setTag)), field('起始日期', after, filterChange(setAfter), { type: 'date' }), field('截止日期', before, filterChange(setBefore), { type: 'date' }),
+            select('排序', sort, filterChange(setSort), [['name', '名称'], ['modified', '最近修改'], ['relevance', '匹配程度']]), check('仅当前层', direct, filterChange(setDirect)))) : null,
           browse || selected ? e('div', { className: 'kbw-breadcrumb' }, btn('全库', () => openScope('')), prefix.split('/').filter(Boolean).map((part, i, all) => btn(part, () => openScope(all.slice(0, i + 1).join('/')), false, { key: i }))) : null,
           !browse && !selected ? e('section', { className:'kbw-content' }, e(MapHome, { snapshot, navigate, openScope })) : e(SplitPanels, { id: 'directory', kbId: snapshot.kbId, directory: true, className: 'kbw-grid' },
             e('aside', { className: 'kbw-tree', 'aria-label': '目录树', key: snapshot.policyVersion }, btn('全部内容', () => openScope('')),
               snapshot.sections.map(s => s.private && !snapshot.preferences.showPrivate ? e('div', { key: s.name, className: 'kbw-meta' }, s.name + ' · 隐私 · ' + s.files + ' 个') : e(TreeNode, { key: s.name, path: s.name, label: s.name + ' ' + s.files, onSelect: openScope, kbId: snapshot.kbId, policy: snapshot.policyVersion }))),
             e('section', { className: 'kbw-list', 'aria-label': '内容清单' }, list ? e(R.Fragment, null,
-              e('div', { className: 'kbw-meta' }, list.total + ' 个结果 · ' + list.coverageNote), list.truncated ? e('p', { role: 'status' }, '结果不完整，扫描已达到上限') : null,
+              e('div', { className: 'kbw-meta' }, list.total + (list.totalIsCandidateCount ? ' 个候选结果 · ' : ' 个结果 · ') + list.coverageNote), list.truncated ? e('p', { role: 'status' }, '结果不完整，扫描已达到上限') : null,
               e('div', { className:'kbw-actions' }, btn('资料卡片', () => setView('cards'), false, { 'aria-current':view==='cards' }), btn('目录列表', () => setView('list'), false, { 'aria-current':view==='list' })),
               prefix === '任务成品' ? e(ProductImport, { snapshot }) : null,
-              e('div', { className:view==='cards'?'kbw-cards':'' }, list.items.map(f => e('div', { key: f.path, className: 'kbw-file-row' }, view==='cards' ? e(FileCard, { file:f, active:selected===f.path, onClick:() => openFile(f.path) }) : e('button', { className:'kbw-row', 'aria-current': selected === f.path, onClick:() => openFile(f.path) }, e('strong',null,f.title),e('span',{className:'kbw-path'},f.path),e('div',{className:'kbw-meta'},date(f.mtimeMs))), e('div', { className: 'kbw-file-actions', 'aria-label': '文件操作：' + f.title }, f.chunk ? e(SearchEvidence, { file:f, snapshot }) : null, e(DeleteFile, { file: f, snapshot, onDeleted: () => { setSelected(old => old === f.path ? '' : old); void refresh(); void loadList() } }))))),
+              e('div', { className:view==='cards'?'kbw-cards':'' }, list.items.map(f => e('div', { key: f.path, className: 'kbw-file-row' }, view==='cards' ? e(FileCard, { file:f, active:selected===f.path, onClick:() => openFile(f.path) }) : e('button', { className:'kbw-row', 'aria-current': selected === f.path, onClick:() => openFile(f.path) }, e('strong',null,f.title),e('span',{className:'kbw-path'},f.path),list.mode==='members'?e('div',{className:'kbw-meta'},f.snippet):null,e('div',{className:'kbw-meta'},date(f.mtimeMs))), e('div', { className: 'kbw-file-actions', 'aria-label': '文件操作：' + f.title }, f.chunk ? e(SearchEvidence, { file:f, snapshot }) : null, !f.excludedFromIndex && f.layer!=='draft' ? btn('查看关联', () => findRelated(f.path)) : null, e(DeleteFile, { file: f, snapshot, onDeleted: () => { setSelected(old => old === f.path ? '' : old); void refresh(); setSubmitId(n => n + 1) } }))))),
               !list.items.length ? e('p', { className: 'kbw-empty' }, '当前范围没有匹配的内容') : null,
-              e('div', { className: 'kbw-actions' }, btn('上一页', () => setOffset(Math.max(0, offset - 100)), offset === 0), btn('下一页', () => setOffset(offset + 100), offset + list.items.length >= list.total))) : e('p', null, '读取清单…')),
+              e('div', { className: 'kbw-actions' }, btn('上一页', () => setOffset(Math.max(0, offset - 100)), offset === 0), btn('下一页', () => setOffset(list.nextOffset ?? offset + 100), (list.nextOffset ?? offset + list.items.length) >= list.total))) : e('p', null, '读取清单…')),
               selected ? e(Detail, { key: selected + snapshot.policyVersion, file: selected, snapshot, onClose: closeDetail, onNavigate: navigate, onChanged: refresh, readMode: tab === 'reading', annotationId }) : null)) : null,
         e('div', { style: { display: tab === 'relations' ? 'flex' : 'none', flex: 1, minHeight: 0 } }, e(Relations, { snapshot, focus: relationFocus, active: tab === 'relations', navigate })),
         tab === 'trash' ? e(Trash, { snapshot, changed: refresh }) : null,

@@ -1,15 +1,31 @@
 import path from 'node:path';import {error} from './io.js';
 import {toolWrites} from './operations.js';
 
-export async function executeKbSearch(dispatch, { query, retrievalMode, limit }) {
+export async function executeKbSearch(dispatch, { query, retrievalMode, limit, offset }) {
   const found = await dispatch({
-    op: 'search.list', mode: 'body', q: query, retrievalMode,
+    op: 'search.list', mode: 'body', q: query, retrievalMode, offset,
     limit: Math.max(1, Math.min(20, limit || 5)),
   });
   const hits = found.items.map(item => ({ ...item, revision: item.revision?.slice(0, 12) || null }));
   // Match the JSON wire representation of optional fields and non-finite numbers.
   // DSH validates the returned object before it can be rendered.
   return JSON.parse(JSON.stringify({ ...found, ok: true, hits }));
+}
+
+// Model-facing projection only. Keep the full service result for local UI,
+// diagnostics, source registration, and optimistic revision checks.
+export function forSearchModel(name,value) {
+  if (!value?.ok) return value
+  if (name === 'kb_question_search' && Array.isArray(value.sources)) {
+    const {retrievalTrace,sources,...packet} = value
+    return {...packet,sources:sources.map(({id,title,citation,line,headings,more,text})=>({id,title,citation,line,headings,more,text}))}
+  }
+  if (name === 'kb_search' && Array.isArray(value.hits)) {
+    const {ok,mode,total,totalIsCandidateCount,more,nextOffset,coverageNote,retrievalDisclosure,hits} = value
+    return {ok,mode,total,totalIsCandidateCount,more,nextOffset:more?nextOffset:undefined,coverageNote,retrievalDisclosure,
+      hits:hits.map(({path,title,revision,snippet,line,category})=>({path,title,revision,snippet,line,category}))}
+  }
+  return value
 }
 
 export function normalizeToolResult(name,input,value){

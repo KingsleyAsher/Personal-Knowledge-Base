@@ -1,6 +1,6 @@
 import {createHostUpdates} from './host-updates.js';
 import {publishKnowledgeMemory} from './memory-sync.js';
-import {normalizeToolResult} from './tool-router.js';
+import {normalizeToolResult,forSearchModel} from './tool-router.js';
 import {atomic,readJson,serialQueue} from './io.js';
 import os from 'node:os';
 import {AsyncLocalStorage} from "node:async_hooks";
@@ -97,7 +97,7 @@ export async function mountServiceHost(ctx, config, { isLiveKnowledgeGrant, gate
   else ctx.inject(['systemPrompt'], registerParsePolicy)
   for (const definition of definitions) {
     const entry = { name:definition.name, description:definition.name === 'kb_parse' ? parseRule + '用 action=submit、kind=asr/ocr 和 sourcePath/sourceRef/sourceRel 提交；action=providers 查询当前设置，job/result 查看任务和结果。providerId 不能覆盖会话默认服务。' : definition.description ?? '共享知识库服务：'+definition.name, parameters:definition.parameters,
-      output:{schema:definition.outputSchema,render:(_args,value)=>[{type:'text',text:JSON.stringify(value)}]},
+      output:{schema:definition.outputSchema,render:(_args,value)=>[{type:'text',text:JSON.stringify(forSearchModel(definition.name,value))}]},
       isConcurrencySafe:()=>false,
       async execute(input,exec) {const invoke=async()=>{const target=desktopLinks?.clientForAgent(exec?.agent);if(target===null)return {ok:false,reason:'HOST_UNAVAILABLE'};return routing.run(target??primaryClient,async()=>{
         if (!trusted(exec,definition.name,input)) return {ok:false,reason:'CALLER_UNVERIFIED'}

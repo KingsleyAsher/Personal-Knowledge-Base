@@ -2,9 +2,35 @@
 
 [English](PROJECT-RECORD.en.md) · [简体中文](PROJECT-RECORD.md)
 
-<!-- project-record-version: 3.2.3 -->
+<!-- project-record-version: 3.3.0 -->
 
-**Plugin 3.2.3 and desktop client 2.0.3 · 2026-12-25.**
+**Plugin 3.3.0 · Desktop client 2.0.3 · 2026-12-25.**
+
+## 2026-12-25 · Plugin 3.3.0 · Related files and automatic index upgrades
+
+Upgrades from 3.2.x show a summary that stays dismissed after closing. The plugin includes the shared core and service. Desktop UI changes remain source-only. The website is deployed separately.
+
+### Automatic index upgrades and embedding key saves
+
+- When the library is ready, the system checks index versions and updates full text, file relations, tags, categories and subjects as needed. Enabled vector search reuses compatible vectors, fills gaps and builds a replacement generation for incompatible formats or missing or truncated shards. Disabled settings and manual pauses are preserved.
+- The plugin and desktop client offer separate local and vector rebuild controls. The embedding API key can be saved with explicit feedback, without applying other form edits or enabling cloud retrieval.
+
+### Sunrise over pages
+
+The plugin, quick capture page, browser extension and website now share a golden sunrise over mint and blue pages in place of the book and network nodes.
+
+### Related files and scoped retrieval
+
+- Tags, hierarchical categories and subjects list visible originals with pagination, independently of semantic similarity and chunk candidate limits. Additional keywords search within the selected scope. The plugin and desktop client show related files, prioritizing manual links, citations and sources over shared memberships and explaining each match.
+- In-memory membership tables follow the current catalog snapshot and permissions. They reuse existing source and relation records without duplicating text or vectors or linking every pair of group members. The mathematics subject includes a defined set of course categories.
+- Cross-file retrieval limits repeated chunks from long documents in the candidate pool. Question search distinguishes directory listings from citable text, includes nearby context around hits and removes redundant fields from model responses while retaining citation checks and existing safety limits.
+
+### File previews and search responsiveness
+
+- File previews: the plugin reads PDFs and images in chunks so an encoded file no longer has to fit in one shared-service frame. It detects changes during transfer and retains annotation revision checks and the 32 MiB preview limit. GIF, BMP and AVIF images are now supported, and source code, TSV, JSONL, HTML and XML files can be viewed as plain text.
+- Search pagination: content and name-only matches follow the same folder scope. Regular result lists group and sort files before checking the current page and skipping stale sources. Totals are labeled as candidate counts, and pagination resumes at the actual cursor so the plugin no longer skips results.
+- Desktop search: the shared service returns file metadata in batches, and quick search requests only the first 12 full-text results. Internal traversal continues past 500 entries in a directory while file lists remain paginated and overall traversal limits still apply to backups and reference operations.
+- Request scheduling: manual submission and debounced search no longer duplicate work. The UI ignores stale results after a file or library switch and skips loading hidden lists. The shared service limits concurrent searches and previews, reuses directory and permission snapshots per request, and rechecks the policy version before returning concurrent reads.
 
 ## 2026-12-25 · Plugin 3.2.3 · Shared knowledge service stops promptly when DSH exits
 

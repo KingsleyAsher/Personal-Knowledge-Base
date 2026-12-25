@@ -197,7 +197,7 @@ def serve(name):
         if msg.get('close'):
             api(K, 'CancelIoEx', W.BOOL, W.HANDLE, P)(h, None)
             continue
-        data = (json.dumps(msg['frame'], ensure_ascii=True, separators=(',', ':')) + '\n').encode()
+        data = (json.dumps(msg['frame'], ensure_ascii=False, separators=(',', ':')) + '\n').encode('utf-8', 'backslashreplace')
         if len(data) > LIMIT: continue
         try: outgoing.put_nowait(data)
         except queue.Full: api(K, 'CancelIoEx', W.BOOL, W.HANDLE, P)(h, None)

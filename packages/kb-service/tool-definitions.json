@@ -44,12 +44,17 @@
   },
   {
     "name": "kb_question_search",
+    "description": "按问答会话检索，引用时照抄 citation。支持前缀 标签:讲义、分类:学习与课程、学科:数学、关联:\"相对路径\"，多个条件以空格分隔。单查范围返回目录，用 nextOffset 续查；空格后追加关键词检索范围内正文。",
     "parameters": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
         "questionId": {
           "type": "string"
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0
         },
         "query": {
           "type": "string"
@@ -456,10 +461,15 @@
   },
   {
     "name": "kb_search",
+    "description": "检索知识库。支持前缀 标签:讲义、分类:学习与课程、学科:数学、关联:\"相对路径\"，多个条件以空格分隔。单查范围返回目录，用 nextOffset 续查；空格后追加关键词检索范围内正文。",
     "parameters": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "offset": {
+          "type": "integer",
+          "minimum": 0
+        },
         "query": {
           "type": "string"
         },

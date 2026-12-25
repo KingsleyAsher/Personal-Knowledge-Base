@@ -4,13 +4,13 @@ import { atomicText, syncManagedFiles } from './managed-files.js'
 import { createLibraryFramework } from './library-framework.js'
 import {catalogActive} from './file-catalog.js'
 
-export function createSystemUpgrades({ binding, catalog, runtime, retrieval, now = Date.now }) {
+export function createSystemUpgrades({ binding, catalog, runtime, retrieval, prepareLocal, now = Date.now }) {
   const pending = new Map(), checked = new Set()
   const framework = createLibraryFramework({ binding, now })
   const statePath = b => safePath(b.root, '.kbmeta/system-state.json', { missing: true })
   const checkIdentity = async b => { if ((await binding(b.st.kbId)).key !== b.key) throw fail('SETTINGS_CHANGED', '知识库身份已改变') }
   async function check(b, force = false) {
-    const info = await runtime({retry:force}), stamp = b.key + ':' + info.buildId
+    const info = await runtime({retry:force}), stamp = [b.key,info.buildId,b.conf.autoIndex !== false,!!b.fileCatalog].join(':')
     if (pending.has(stamp)) return pending.get(stamp)
     if (!force && checked.has(stamp)) return readJson(await statePath(b), {})
     const task = (async () => {
@@ -30,14 +30,20 @@ export function createSystemUpgrades({ binding, catalog, runtime, retrieval, now
           if (newlyChanged || info.external?.needsNewSession) next.activation = 'new-session-required'
           if(info.external?.needsRestart)next.activation='restart-required'
           next.external = info.external || null
-          next.mechanisms = { fulltext: { format: 2, tokenizer: 'fulltext-v1' }, vector: await retrieval.reconcile(b), templates: info.version, rules: 'preserved-user-content', questionProtocol: 2 }
+          next.mechanisms = { fulltext: { format: 2, tokenizer: 'fulltext-v1' }, local: old.mechanisms?.local, templates: info.version, rules: 'preserved-user-content', questionProtocol: 2 }
           const status = await b.core.status()
-          if (['index-format-old', 'index-tokenizer-old'].includes(status.index?.reason)) {
+          const obsolete = ['index-format-old', 'index-tokenizer-old', 'index-legacy', 'index-missing', 'index-corrupt'].includes(status.index?.reason)
+          if (prepareLocal) {
+            next.mechanisms.local = await prepareLocal(b, old.mechanisms?.local, { obsolete })
+            if (next.mechanisms.local.fulltext === 'disabled' && obsolete) next.mechanisms.fulltext.deferred = true
+          } else if (obsolete) {
             const result = await b.core.maintainIndex({ expectedKbId: b.st.kbId, expectedRevision: b.conf.revision, full: true, automatic: true })
             next.mechanisms.fulltext.migration = { ok: result.ok, reason: result.reason || null }
             if (!result.ok) throw fail('INDEX_UPGRADE_PENDING', '全文索引升级待处理，全文扫描仍可用')
           }
-          await checkIdentity(b)
+          const current = await binding(b.st.kbId)
+          if (current.key !== b.key) throw fail('SETTINGS_CHANGED', '知识库身份已改变')
+          next.mechanisms.vector = await retrieval.reconcile(current)
           next.status = managed.conflicts || (info.external?.conflicts || 0) ? 'attention' : next.mechanisms.vector.requiresBuild?(['paused','failed'].includes(next.mechanisms.vector.state)?'index-paused':'index-building'):'current'
           next.checkedBuildId=info.buildId
           if(next.status==='current')next.appliedBuildId=info.buildId

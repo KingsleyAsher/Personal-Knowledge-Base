@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, mkdir, writeFile, readFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { structureDocument, embeddingText, bytes, expandRange, hash } from '../src/host/retrieval-chunks.js'
@@ -104,4 +104,43 @@ test('retrieval process preference defaults on and disables answer disclosure wi
  q=await wb.dispatch({op:'question.create',sessionId:'test',policyVersion:p.version},'test')
  const found=await wb.dispatch({op:'question.search',questionId:q.questionId,query:'DISC-1'},'test');assert(found.sources.length);assert.equal(found.retrievalDisclosure,null)
  const checked=await wb.dispatch({op:'question.validate',questionId:q.questionId,answer:found.sources[0].citation,returnAnswer:true},'test');assert.equal(checked.retrievalDisclosure,null);assert(!checked.answerWithRetrievalFooter.includes('本次知识库检索过程'))
+})
+
+test('key-only saves are confirmed, endpoint-bound and pause-safe; missing shards rebuild automatically',async t=>{
+  const root=await mkdtemp(path.resolve('.key-rotation-')),b={root,key:'test',st:{kbId:'test'}}
+  const secrets=new Map(),sent=[],text='sample document'
+  const service=createRetrieval({stateDir:path.join(root,'state'),binding:async()=>b,versionOf:()=>1,visible:()=>true,
+    loadDocuments:async()=>({documents:[{path:'note.md',title:'note',text,revision:hash(text),tags:[]}],names:[],nameOnly:0,errors:[]}),
+    credentials:{save:async v=>{const id='ref-'+secrets.size;secrets.set(id,v);return id},read:async id=>secrets.get(id)||{},configured:async id=>secrets.has(id)},
+    fetcher:async(_url,args)=>{
+      sent.push(args.headers.Authorization)
+      if(sent.at(-1)==='Bearer rejected')return new Response('',{status:401})
+      return Response.json({data:JSON.parse(args.body).input.map((_,index)=>({index,embedding:[1,0]}))})
+    }})
+  t.after(async()=>{service.dispose();assert.equal(path.dirname(root),process.cwd());assert.match(path.basename(root),/^\.key-rotation-[\w-]+$/);await rm(root,{recursive:true,force:true,maxRetries:3})})
+  const call=(op,args={})=>service.dispatch(b,{op:'retrieval.'+op,...args})
+  const save=(config,embeddingApiKey,extra={})=>call('save-key',{endpoint:config.embedding.endpoint,expectedRevision:config.revision,embeddingApiKey,...extra})
+  const initial=(await call('get')).config
+  const first=await save(initial,'offline-key',{config:{enabled:true}})
+  assert.equal(first.keySaved,true);assert.equal(sent.length,0);assert(!JSON.stringify(first).includes('offline-key'))
+  const stored=await call('get');assert(!stored.config.enabled);assert(stored.credentialStatus.embedding)
+  await assert.rejects(save(initial,'stale'),{code:'CONFLICT'})
+  await assert.rejects(save(stored.config,'new',{endpoint:'https://example.invalid'}),{code:'CONFLICT'})
+  await assert.rejects(save(stored.config,'   '),{code:'API_CONFIG'})
+  const wait=async()=>{for(let i=0;i<120;i++){const r=await call('get');if(r.progress.state==='synced')return r;await new Promise(resolve=>setTimeout(resolve,10))}throw Error('expected synced')}
+  await call('save',{config:{...stored.config,enabled:true}});const old=(await wait()).config
+  await call('pause');const saved=await save(old,' rotated-key ')
+  assert(!saved.automatic);assert(!JSON.stringify(saved).includes('rotated-key'));assert.equal(sent.at(-1),'Bearer rotated-key')
+  const next=await call('get');assert.equal(next.progress.state,'paused');assert.notEqual(next.config.embedding.credentialRef,old.embedding.credentialRef)
+  await assert.rejects(save(next.config,'rejected'),{code:'API_AUTH'})
+  assert.deepEqual((await call('get')).config,next.config)
+  await call('test',{config:{...old,revision:saved.revision}});assert.equal(sent.at(-1),'Bearer rotated-key')
+  await call('test',{config:{...old,embedding:{...old.embedding,endpoint:'https://example.invalid/new'}}});assert.equal(sent.at(-1),undefined)
+  const before=await service.reconcile(b),count=sent.length
+  await rm(path.join(root,'索引层',before.activeGeneration,'vectors-0.bin'))
+  const pending=await service.reconcile(b);assert.equal(pending.state,'paused');assert.notEqual(pending.modelFingerprint,before.activeGeneration);assert.equal(sent.length,count)
+  await call('resume');await wait();assert.equal((await service.reconcile(b)).activeGeneration,pending.modelFingerprint)
+  await rm(path.join(root,'索引层',pending.modelFingerprint,'vectors-0.bin'))
+  const repair=await service.reconcile(b);assert(repair.requiresBuild);await wait()
+  assert.equal((await service.reconcile(b)).activeGeneration,repair.modelFingerprint);assert.equal(sent.length,count+2)
 })

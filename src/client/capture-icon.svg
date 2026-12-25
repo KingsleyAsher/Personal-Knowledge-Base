@@ -1,12 +1,24 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
-  <title id="title">个人知识库</title>
-  <desc id="desc">松绿色圆角方形底上的浅色打开的书，书页里有相连的知识节点。</desc>
-  <rect width="512" height="512" rx="112" fill="#315d4c" />
-  <path d="M92 168h102c35 0 58 16 58 49v145c-17-18-39-27-69-27H92z" fill="#f0f6e9" />
-  <path d="M420 168h-102c-35 0-58 16-58 49v145c17-18 39-27 69-27h91z" fill="#f0f6e9" />
-  <path d="M256 218v139" fill="none" stroke="#315d4c" stroke-width="6" stroke-linecap="round" />
-  <path d="M256 235 204 282m52-47 52 47m-104 0h104" fill="none" stroke="#315d4c" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" />
-  <circle cx="256" cy="232" r="16" fill="#a9d9bf" stroke="#315d4c" stroke-width="8" />
-  <circle cx="204" cy="282" r="16" fill="#a9d9bf" stroke="#315d4c" stroke-width="8" />
-  <circle cx="308" cy="282" r="16" fill="#a9d9bf" stroke="#315d4c" stroke-width="8" />
+  <title id="title">个人知识库 · 书页初晓</title>
+  <desc id="desc">一轮金色朝阳从薄荷绿和湖蓝色的书页之间升起。</desc>
+  <defs>
+    <linearGradient id="sky" x2=".65" y2="1">
+      <stop stop-color="#116063"/><stop offset=".55" stop-color="#073745"/><stop offset="1" stop-color="#081C32"/>
+    </linearGradient>
+    <linearGradient id="sun" x2=".25" y2="1">
+      <stop stop-color="#FFF3AA"/><stop offset=".5" stop-color="#FFCA58"/><stop offset="1" stop-color="#FF8743"/>
+    </linearGradient>
+    <linearGradient id="mint" x2=".85" y2="1">
+      <stop stop-color="#F1FFDA"/><stop offset=".5" stop-color="#98FFD5"/><stop offset="1" stop-color="#26D6B7"/>
+    </linearGradient>
+    <linearGradient id="blue" x1="1" x2=".2" y2="1">
+      <stop stop-color="#DBFFF7"/><stop offset=".5" stop-color="#6BE4FA"/><stop offset="1" stop-color="#4585FE"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="118" fill="url(#sky)"/>
+  <path fill="url(#sun)" d="M175 171a81 81 0 1 1 162 0Q286 195 256 248Q226 195 175 171Z"/>
+  <path fill="url(#mint)" d="M110 172Q110 162 121 165C197 187 248 243 248 311V365C219 312 172 279 110 261Z"/>
+  <path fill="url(#blue)" d="M402 172Q402 162 391 165C315 187 264 243 264 311V365C293 312 340 279 402 261Z"/>
+  <path fill="url(#mint)" d="M67 281Q67 273 77 275C166 290 225 344 248 417Q181 363 80 357Q67 356 67 344Z"/>
+  <path fill="url(#blue)" d="M445 281Q445 273 435 275C346 290 287 344 264 417Q331 363 432 357Q445 356 445 344Z"/>
 </svg>

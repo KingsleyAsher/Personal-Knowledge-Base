@@ -126,3 +126,33 @@ export function terms(text) {
   }
   return out
 }
+
+// Evidence stays a single contiguous source interval. For a literal hit keep
+// its paragraph and nearby context; for semantic hits retain the whole chunk.
+export function evidenceRange(doc, chunk, query, budget = 12 * 1024) {
+  const {text, frontmatterEnd = 0} = doc
+  const raw = text.slice(chunk.start,chunk.end)
+  const literal = [query, ...Array.from(query.matchAll(/["“]([^"”]+)["”]/gu),m=>m[1])]
+    .filter(Boolean).map(word => raw.match(new RegExp(word.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'iu'))).find(Boolean)
+  const left = literal ? chunk.start + literal.index : chunk.start
+  const right = literal ? left + literal[0].length : chunk.end
+  if (left < frontmatterEnd || byteEnd(text,left,budget) < right) return null
+  // Bound context by proximity, not by the length of a section. Cross heading
+  // boundaries so that a hypothesis just before a conclusion is still visible.
+  let start = Math.max(frontmatterEnd,left-520), end = Math.min(text.length,right+420)
+  if (start > frontmatterEnd) {
+    const line = text.indexOf('\n',start)
+    if (line >= start && line < left && line-start < 240) start = line+1
+  }
+  if (end < text.length) {
+    const line = text.lastIndexOf('\n',end-1)
+    if (line >= right && end-line < 200) end = line+1
+  }
+  if (/[\uDC00-\uDFFF]/.test(text[start] || '')) start--
+  if (/[\uDC00-\uDFFF]/.test(text[end] || '')) end++
+  if (byteEnd(text,start,budget) < right) start = left
+  end = Math.min(end,byteEnd(text,start,budget))
+  return {start,end,line:1+(text.slice(0,start).match(/\n/g)||[]).length,
+    endLine:1+(text.slice(0,end).match(/\n/g)||[]).length,text:text.slice(start,end),
+    headings:chunk.headings, more:start>frontmatterEnd || end<text.length}
+}

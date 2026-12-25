@@ -14,6 +14,7 @@ import {atomic,readJson,hash,error} from './io.js';
 
 const MAX_TEXT=512*1024,MAX_FILE=64*1024*1024,MAX_BACKUP=128*1024*1024;
 const MAX_OFFICE=16*1024*1024,OFFICE=/\.(docx|xlsx)$/i,TEXT=/\.(md|mdx|markdown|txt|csv|json|ya?ml|[cm]?js|tsx?|jsx|py|css|s[ac]ss|html?|xml|log|c|cc|cpp|h|hpp|cs|java|rs|go|sh|ps1|toml|ini|sql|vue|svelte)$/i;
+const collator=new Intl.Collator('zh-CN',{numeric:true});
 const decoder=new TextDecoder('utf-8',{fatal:true});
 const mimeOf=p=>OFFICE.test(p)?(/\.docx$/i.test(p)?'application/vnd.openxmlformats-officedocument.wordprocessingml.document':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'):TEXT.test(p)?(/\.md$/i.test(p)?'text/markdown':'text/plain'):({pdf:'application/pdf',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',svg:'image/svg+xml',webp:'image/webp',wav:'audio/wav',mp3:'audio/mpeg',mp4:'video/mp4',webm:'video/webm'})[p.split('.').at(-1).toLowerCase()]??'application/octet-stream';
 const version=s=>'fs:'+hash([String(s.dev),String(s.ino),String(s.size),String(s.mtimeNs),String(s.ctimeNs)]);
@@ -101,16 +102,27 @@ export async function createDesktopFiles({root,privateDir,desktopRoot,core,withL
    const batch=await Promise.all(entries.slice(i,i+16).map(readEntry));
    rows.push(...batch.filter(Boolean));
   }
-  const nameOrder=(a,b)=>a.name.localeCompare(b.name,'zh-CN',{numeric:true});
+  const nameOrder=(a,b)=>collator.compare(a.name,b.name);
   rows.sort((a,b)=>(a.type===b.type?0:a.type==='directory'?-1:1)||(sort==='modified-desc'?b.modifiedAt-a.modifiedAt:sort==='modified-asc'?a.modifiedAt-b.modifiedAt:sort==='name-desc'?-nameOrder(a,b):nameOrder(a,b))||nameOrder(a,b));
   if(revision===listCacheRevision&&rows.length<=3000){if(listCache.size>=LIST_CACHE_MAX)listCache.delete(listCache.keys().next().value);listCache.set(cacheKey,{hint,at:Date.now(),items:rows});}
   return {items:rows.slice(offset,offset+limit),nextOffset:offset+limit<rows.length?offset+limit:undefined,total:rows.length};
  }
- async function walk(parent='',out=[],depth=0){
-  if(depth>20||out.length>5000)throw error('BAD_REQUEST','目录超过候选版枚举预算');
-  const page=await list(parent);
-  if(page.nextOffset!==undefined)throw error('BAD_REQUEST','单目录超过500项，缩小范围后操作');
-  for(const f of page.items){if(f.type==='directory')await walk(f.path,out,depth+1);else out.push(f);}
+ // list() already builds a sorted snapshot. Consume it once, even when the
+ // directory exceeds the cache threshold. Only UI requests use 500-row pages.
+ async function* walkFiles(parent='',budget={files:0},depth=0){
+  if(depth>20)throw error('BAD_REQUEST','目录超过候选版枚举预算');
+  const page=await list(parent,0,Number.MAX_SAFE_INTEGER);
+  for(const f of page.items){
+   if(f.type==='directory')yield* walkFiles(f.path,budget,depth+1);
+   else {
+    if(++budget.files>5000)throw error('BAD_REQUEST','文件超过 5000 项，请缩小范围后操作');
+    yield f;
+   }
+  }
+ }
+ async function walk(){
+  const out=[];
+  for await(const file of walkFiles())out.push(file);
   return out;
  }
  async function stable(p,max=MAX_FILE){
@@ -506,8 +518,8 @@ export async function createDesktopFiles({root,privateDir,desktopRoot,core,withL
    if(method==='desktop.restoreState')return restoreState();
    if(method==='desktop.tasks')return {items:[]};
    if(method==='desktop.search'){
-    const all=await walk(),q=a.query.toLowerCase(),items=[];
-    for(const f of all){
+    const q=a.query.toLowerCase(),items=[];
+    for await(const f of walkFiles()){
      if(a.mode==='name'&&(f.path.toLowerCase().includes(q)))items.push({...f,snippet:f.path});
      if(a.mode==='fulltext'&&!f.access.indexExcluded&&/\.(md|txt)$/i.test(f.path)&&f.size<MAX_TEXT){const b=await stable(f.path,MAX_TEXT);let text;try{text=decoder.decode(b.data);}catch{continue;}const i=text.toLowerCase().indexOf(q);if(i>=0)items.push({...f,snippet:text.slice(Math.max(0,i-36),i+120)});}
      if(items.length>=100)break;

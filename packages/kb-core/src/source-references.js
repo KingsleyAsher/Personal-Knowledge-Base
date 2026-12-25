@@ -15,7 +15,7 @@ export function sourceReferenceBody(source) {
 // Only generated mirrors are redirected. A user's summary/note with a source
 // declaration remains independently searchable. Legacy captures and imports
 // are recognized from their durable creation records, not from filenames.
-export async function sourceReferences(root, entries, parseFrontmatter, kbId) {
+export async function sourceReferences(root, entries, parseFrontmatter, kbId, matcher) {
   const generated = new Set()
   const requests = await readJson(await safePath(root, '.kbmeta/requests.json', { missing: true }), {})
   for (const [id, item] of Object.entries(requests.items || {})) if (id.startsWith('capture-') && item?.op === 'create' && item.path) generated.add(item.path)
@@ -32,7 +32,7 @@ export async function sourceReferences(root, entries, parseFrontmatter, kbId) {
     const source = parseFrontmatter(entry.text || '').data.source
     if (typeof source !== 'string' || !SOURCE_TEXT.test(source)) continue
     try {
-      const target = resolveAssetPath(root, relativePath(source))
+      const target = resolveAssetPath(root, relativePath(source), undefined, matcher)
       if (target !== entry.path) result.set(entry.path, target)
     } catch { /* Invalid source declarations never grant file access. */ }
   }

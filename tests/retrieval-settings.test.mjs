@@ -14,7 +14,9 @@ test('global knowledge settings mounts shared retrieval form and uses decimal hu
     document:{createElement:()=>({dataset:{},remove(){}}),head:{appendChild(){}},addEventListener(){},removeEventListener(){}},
     window:{addEventListener(){},removeEventListener(){}},setInterval:()=>0,clearInterval(){},setTimeout,clearTimeout,console,
   })
-  const ui=factory({react,e:element,api:async body=>{requests.push(body);return body.op==='preferences.get'?{ok:true,kbId:'current-library',version:'policy'}:{ok:true,config,progress:{state:requests.some(r=>r.op==='retrieval.pause')?'paused':'building'}}}})
+  const ui=factory({react,e:element,api:async body=>{requests.push(body);if(body.op==='retrieval.save-key'){
+    config.revision++;config.embedding.credentialRef='rotated';return {ok:true,keySaved:true,revision:config.revision}
+  }return body.op==='preferences.get'?{ok:true,kbId:'current-library',version:'policy'}:{ok:true,config,progress:{state:requests.some(r=>r.op==='retrieval.pause')?'paused':'building'}}}})
   const render=(component,props)=>{index=0;return component(props)}
   render(ui.RetrievalSettings)
   for(const effect of effects.splice(0))effect()
@@ -33,6 +35,14 @@ test('global knowledge settings mounts shared retrieval form and uses decimal hu
   const row=flatten(rendered).find(n=>n?.props?.['aria-label']==='检索配置与索引操作')
   assert(row)
   assert(flatten(row).includes('暂停'));assert(flatten(row).includes('保存并启用自动建库'))
+  assert(flatten(row).includes('重建本地索引'));assert(flatten(row).includes('重建向量索引'))
+  const keyButton=()=>flatten(render(form.type,form.props)).find(n=>n?.type==='button'&&n.children.includes('保存向量 API Key'))
+  assert(keyButton().props.disabled)
+  const input=flatten(rendered).find(n=>n?.type==='input'&&n.props.type==='password')
+  input.props.onChange({target:{value:'  test-only  '}})
+  assert(!keyButton().props.disabled);await keyButton().props.onClick()
+  const save=requests.find(r=>r.op==='retrieval.save-key');assert.equal(save.embeddingApiKey,'test-only');assert.equal(save.config,undefined)
+  assert(keyButton().props.disabled);assert(flatten(render(form.type,form.props)).includes('向量 API Key 已加密保存。'))
   const pause=flatten(row).find(n=>n?.type==='button'&&n.children.includes('暂停'))
   await pause.props.onClick()
   assert(requests.some(r=>r.op==='retrieval.pause'))

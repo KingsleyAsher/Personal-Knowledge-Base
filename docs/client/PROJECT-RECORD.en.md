@@ -2,9 +2,13 @@
 
 [English](PROJECT-RECORD.en.md) · [简体中文](PROJECT-RECORD.md)
 
-<!-- project-record-version: 3.2.3 -->
+<!-- project-record-version: 3.3.0 -->
 
-**Source versions: plugin 3.2.3 / client 2.0.3 · Updated 2026-12-25.**
+**Source versions: plugin 3.3.0 / client 2.0.3 · Updated 2026-12-25.**
+
+## 2026-12-25 · Plugin 3.3.0 and desktop source
+
+[Plugin 3.3.0](../releases/plugin-3.3.0.en.md) adds automatic index upgrades and scoped search. Desktop source adds related files, separate index rebuild controls and embedding key saves. The 2.0.3 installer is unchanged.
 
 ## 2026-12-25 · Plugin 3.2.3 · Shared knowledge service stops promptly when DSH exits
 

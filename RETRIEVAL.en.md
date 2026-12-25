@@ -2,7 +2,22 @@
 
 [English](RETRIEVAL.en.md) · [简体中文](RETRIEVAL.md)
 
-> Current release: plugin **3.2.3** / client **2.0.3**. The following preserves the retrieval notes and stage history starting from 2.1.3.
+> Current release: plugin **3.3.0** / client **2.0.3**. The following preserves the retrieval notes and stage history starting from 2.1.3.
+
+## Upgrades and manual maintenance (plugin 3.3.0)
+
+On first opening the library after an update, index checks start automatically. Disabled full-text maintenance, disabled cloud retrieval and manual pauses are respected. Migrating a legacy library layout still requires separate confirmation.
+
+- **Rebuild local indexes** refreshes full text, references and scope memberships from originals without calling the embedding API. Memberships live in memory per catalog snapshot, not as extra vectors for every tag or pair of files.
+- **Rebuild vector index** requests fresh embeddings even when existing ones are compatible and may incur charges. Automatic upgrades prefer reuse and create a new generation only when necessary. Keeping both generations uses extra disk space. Once the replacement is ready, use the plugin’s cleanup control to remove old versions.
+- **Save embedding API key** targets only the saved endpoint. When enabled, a failed connection test leaves the previous key in place. When disabled, the key is encrypted and saved without network access. Use the full settings save action if you changed the endpoint.
+
+## Related files and scopes (plugin 3.3.0)
+
+- `标签:讲义`, `分类:学习与课程` and `学科:数学` list visible originals by page without calling the embedding model. Categories include descendants. Use full paths to disambiguate names. A listing may include files without readable text and is not evidence of a content match.
+- `学科:数学 标签:讲义 一致收敛` intersects the two scopes before searching for “一致收敛”. Omit keywords to enumerate the scope; content search still has candidate limits. Subjects use existing tags, categories and a built-in course mapping, not inference from unmarked text. A tag such as `学科:物理` can assign a subject explicitly.
+- `关联:"课程/第一讲.md"` shows one-hop references, sources, manual links and shared memberships. Use a library-relative path and quote it if it contains spaces or precedes a keyword. Shared membership does not imply agreement.
+- Membership tables are built in memory on demand without re-embedding. Viewing related files may refresh the existing relation cache. Question search returns contiguous passages near hits; read further from the source for distant context.
 
 ## Exclude materials from indexing
 

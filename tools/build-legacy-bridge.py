@@ -13,8 +13,8 @@ BRIDGE_PACKAGE = '@local/dsh-knowledge-base'
 NEW_PACKAGE = '@kingsleyasher/dsh-knowledge-base'
 BRIDGE_VERSION = '3.1.10'
 BRIDGE_NOTE = """      {version:'3.1.10',force:true,items:[
-        '旧包名桥接版本：插件将从 @local/dsh-knowledge-base 自动迁移到 @kingsleyasher/dsh-knowledge-base 3.2.3。',
-        '3.1.8 在 DSH 0.4 上仍会被兼容检查拒绝加载，需要手动安装 3.2.3；3.1.9 与 DSH 0.3 上的旧版本可自动完成桥接。',
+        '旧包名桥接版本：插件将从 @local/dsh-knowledge-base 自动迁移到 @kingsleyasher/dsh-knowledge-base {new_version}。',
+        '3.1.8 在 DSH 0.4 上仍会被兼容检查拒绝加载，需要手动安装 {new_version}；3.1.9 与 DSH 0.3 上的旧版本可自动完成桥接。',
         '升级会保留资料库、配置、凭据与解析状态；更新检查已调整为每 2 小时一次。',
       ]},
 """
@@ -56,7 +56,7 @@ def transform(files, new_version):
     replacements = [
         (f"id: '{NEW_PACKAGE}'", f"id: '{BRIDGE_PACKAGE}'", 1),
         (f"const RELEASE_VERSION = '{new_version}'", f"const RELEASE_VERSION = '{BRIDGE_VERSION}'", 1),
-        ("const RELEASE_NOTICES = [\n", "const RELEASE_NOTICES = [\n" + BRIDGE_NOTE, 1),
+        ("const RELEASE_NOTICES = [\n", "const RELEASE_NOTICES = [\n" + BRIDGE_NOTE.replace('{new_version}', new_version), 1),
         ("notice.releases.some(release => release.version === '3.2.1')",
          "notice.releases.some(release => release.version === '3.1.10' || release.version === '3.2.1')", 1),
     ]
