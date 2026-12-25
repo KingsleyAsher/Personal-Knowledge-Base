@@ -2,9 +2,13 @@
 
 [English](PROJECT-RECORD.en.md) · [简体中文](PROJECT-RECORD.md)
 
-<!-- project-record-version: 3.2.2 -->
+<!-- project-record-version: 3.2.3 -->
 
-**Source versions: plugin 3.2.2 / client 2.0.3 · Updated 2026-12-24.**
+**Source versions: plugin 3.2.3 / client 2.0.3 · Updated 2026-12-25.**
+
+## 2026-12-25 · Plugin 3.2.3 · Shared knowledge service stops promptly when DSH exits
+
+The shared core ships with plugin 3.2.3, stopping the knowledge-base shared service within about 1 second after DSH exits or restarts for an update instead of leaving a `DeepSeek Harness.exe` process for about 30 seconds and making the update installer report that the app is still open. Client 2.0.3 is unchanged and does not need reinstalling. See the [unified project record](../../PROJECT-RECORD.en.md) and [plugin 3.2.3 notes](../releases/plugin-3.2.3.en.md).
 
 ## 2026-12-24 · Plugin 3.2.2 · Background automatic-update preparation and mirror downloads
 

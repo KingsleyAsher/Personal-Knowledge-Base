@@ -4,7 +4,7 @@ import { hash } from './io.js'
 // An additive, optional method does not change the established base contract.
 // Its availability is negotiated through supported/capabilities. Any edit to an
 // existing method still changes this hash and fails closed.
-const baseMethods = Object.fromEntries(Object.entries(METHODS).filter(([name]) => name !== 'inbox.organizeResolve'))
+const baseMethods = Object.fromEntries(Object.entries(METHODS).filter(([name]) => !['inbox.organizeResolve', 'service.release'].includes(name)))
 const extendedContractHash = hash(METHODS)
 
 // Change these epochs for incompatible storage or engine semantics, even if

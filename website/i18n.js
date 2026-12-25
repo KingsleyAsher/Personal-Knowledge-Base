@@ -115,12 +115,12 @@
     '下载插件 ↓': 'Download plugin ↓',
     '可选 OCR／ASR 服务沿用已有环境；本版底层优化无需额外安装或配置。安装包来自公开仓库，可通过发布清单核对版本与 SHA-256 摘要。': 'Optional OCR/ASR services reuse existing environments. The foundational optimizations in this version require no extra installation or configuration. The package comes from a public repository; verify its version and SHA-256 against the release manifest.',
     'DSH 0.4 升级指南': 'DSH 0.4 upgrade guide',
-    '个人知识库 3.2.2': 'Personal Knowledge Base 3.2.2',
-    '下载插件 3.2.2': 'Download plugin 3.2.2',
+    '个人知识库 3.2.3': 'Personal Knowledge Base 3.2.3',
+    '下载插件 3.2.3': 'Download plugin 3.2.3',
     'DSH 插件 · 自动更新与失败恢复': 'DSH plugin · automatic updates and recovery',
-    '插件 3.2.2 统一 npm 包名 @kingsleyasher/dsh-knowledge-base，兼容 DeepSeek Harness 0.4.0-alpha.1 与 0.3.0-rc.5；旧版可加载用户经 3.1.10 桥接版自动迁移到 3.2.2，更新检查每 2 小时一次。': 'Plugin 3.2.2 unifies the npm package name to @kingsleyasher/dsh-knowledge-base and supports DeepSeek Harness 0.4.0-alpha.1 and 0.3.0-rc.5. Loadable older versions migrate automatically through the 3.1.10 bridge to 3.2.2, and update checks run every 2 hours.',
-    '可加载的 3.1.8/3.1.9 用户会通过旧包名 3.1.10 桥接版自动迁移到 3.2.2；3.1.8 在 DSH 0.4 上需移除旧插件并手动安装一次 3.2.2。新装用户可直接按包名 @kingsleyasher/dsh-knowledge-base 从 npm 安装或安装 TGZ。升级报错时按更新说明中的恢复文档处理；完整说明见 DSH 0.4 升级指南。': 'Loadable 3.1.8/3.1.9 users migrate automatically through the legacy-name 3.1.10 bridge to 3.2.2; 3.1.8 on DSH 0.4 must remove the old plugin and install 3.2.2 once manually. Fresh installations can use @kingsleyasher/dsh-knowledge-base from npm or the TGZ. For update errors, follow the recovery guide; see the DSH 0.4 upgrade guide for complete steps.',
-    '安装器先准备候选包，再切换并保留旧版；失败保留恢复记录。重开 DSH 后核对 3.2.2 与发布清单构建号。': 'The installer stages the candidate, switches while retaining the previous version, and keeps a recovery journal on failure. Reopen DSH and verify 3.2.2 and the manifest build ID.'
+    '插件 3.2.3 统一 npm 包名 @kingsleyasher/dsh-knowledge-base，兼容 DeepSeek Harness 0.4.0-alpha.1 与 0.3.0-rc.5；旧版可加载用户经 3.1.10 桥接版自动迁移到 3.2.3，更新检查每 2 小时一次。': 'Plugin 3.2.3 unifies the npm package name to @kingsleyasher/dsh-knowledge-base and supports DeepSeek Harness 0.4.0-alpha.1 and 0.3.0-rc.5. Loadable older versions migrate automatically through the 3.1.10 bridge to 3.2.3, and update checks run every 2 hours.',
+    '可加载的 3.1.8/3.1.9 用户会通过旧包名 3.1.10 桥接版自动迁移到 3.2.3；3.1.8 在 DSH 0.4 上需移除旧插件并手动安装一次 3.2.3。新装用户可直接按包名 @kingsleyasher/dsh-knowledge-base 从 npm 安装或安装 TGZ。升级报错时按更新说明中的恢复文档处理；完整说明见 DSH 0.4 升级指南。': 'Loadable 3.1.8/3.1.9 users migrate automatically through the legacy-name 3.1.10 bridge to 3.2.3; 3.1.8 on DSH 0.4 must remove the old plugin and install 3.2.3 once manually. Fresh installations can use @kingsleyasher/dsh-knowledge-base from npm or the TGZ. For update errors, follow the recovery guide; see the DSH 0.4 upgrade guide for complete steps.',
+    '安装器先准备候选包，再切换并保留旧版；失败保留恢复记录。重开 DSH 后核对 3.2.3 与发布清单构建号。': 'The installer stages the candidate, switches while retaining the previous version, and keeps a recovery journal on failure. Reopen DSH and verify 3.2.3 and the manifest build ID.'
   };
   text["解压过渡安装包，保存工作并退出 DSH（含托盘）和连接客户端，再运行 安装2.4.13.cmd。旧版首次过渡请勿在运行中的宿主内原地安装。"] = "Extract the transition bundle, save work and exit DSH including its tray process and connected clients, then run the installer CMD. Do not perform the initial legacy transition inside a running Host.";
   text["DSH 插件 · 旧版过渡安装包"] = "DSH plugin \u00b7 Legacy transition installer";

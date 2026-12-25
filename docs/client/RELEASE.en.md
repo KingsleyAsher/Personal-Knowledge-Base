@@ -1,3 +1,7 @@
+## Client 2.0.3 / Plugin 3.2.3 (2026-12-25)
+
+The client 2.0.3 installer is unchanged. The shared core ships with plugin 3.2.3, stopping the knowledge-base shared service within about 1 second after DSH exits or restarts for an update instead of leaving a `DeepSeek Harness.exe` process for about 30 seconds. See [client 2.0.3 notes](../releases/client-2.0.3.en.md) and [plugin 3.2.3 notes](../releases/plugin-3.2.3.en.md).
+
 ## Client 2.0.3 / Plugin 3.2.2 (2026-12-24)
 
 The client 2.0.3 installer is unchanged. The shared core ships with plugin 3.2.2, running automatic-update preparation as a Host background job that the UI polls, preferring the npmmirror/npm package mirror and digest-addressed parts, retrying transient disconnects and part failures, and keeping verified archives cached for reuse. See [client 2.0.3 notes](../releases/client-2.0.3.en.md) and [plugin 3.2.2 notes](../releases/plugin-3.2.2.en.md).
@@ -10,7 +14,7 @@ The client 2.0.3 installer is unchanged. The shared core ships with plugin 3.2.1
 
 The client 2.0.3 installer is unchanged. The shared core and service ship with plugin 3.2.0, unifying the plugin package name to `@kingsleyasher/dsh-knowledge-base` while keeping DeepSeek Harness 0.4.0-alpha.1 and 0.3.0-rc.5 compatibility. See [client 2.0.3 notes](../releases/client-2.0.3.en.md) and [plugin 3.2.0 notes](../releases/plugin-3.2.0.en.md).
 
-Current client release notes: [Client 2.0.3 · File tree and patrol performance](../releases/client-2.0.3.en.md). Current paired plugin notes: [Plugin 3.2.2](../releases/plugin-3.2.2.en.md). The historical log below is retained in its original language.
+Current client release notes: [Client 2.0.3 · File tree and patrol performance](../releases/client-2.0.3.en.md). Current paired plugin notes: [Plugin 3.2.3](../releases/plugin-3.2.3.en.md). The historical log below is retained in its original language.
 
 ## 插件 2.5.3 / 客户端 1.1.1（2026-11-07）
 

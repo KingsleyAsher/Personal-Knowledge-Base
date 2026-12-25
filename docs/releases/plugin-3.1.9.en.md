@@ -1,10 +1,10 @@
 # Plugin 3.1.9 · DeepSeek Harness 0.4.0-alpha.1 and 0.3.0-rc.5 compatibility
 
-> **Affected-version notice:** 3.1.9 loads on DeepSeek Harness 0.4.0-alpha.1 and 0.3.x. The update feed serves the legacy-name 3.1.10 bridge, so 3.1.9 automatically upgrades to the bridge and then migrates to the new package name `@kingsleyasher/dsh-knowledge-base` at 3.2.2 (libraries, configuration, and parsing state are preserved). If automatic bridging fails, remove the old plugin and install 3.2.2 once manually.
+> **Affected-version notice:** 3.1.9 loads on DeepSeek Harness 0.4.0-alpha.1 and 0.3.x. The update feed serves the legacy-name 3.1.10 bridge, so 3.1.9 automatically upgrades to the bridge and then migrates to the new package name `@kingsleyasher/dsh-knowledge-base` at 3.2.3 (libraries, configuration, and parsing state are preserved). If automatic bridging fails, remove the old plugin and install 3.2.3 once manually.
 >
-> Repository: [KingsleyAsher/Personal-Knowledge-Base](https://github.com/KingsleyAsher/Personal-Knowledge-Base) · Release archive: [local-dsh-knowledge-base-3.2.2.tgz](https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases/download/v3.2.2/local-dsh-knowledge-base-3.2.2.tgz) · npm package: [`@kingsleyasher/dsh-knowledge-base@3.2.2`](https://www.npmjs.com/package/@kingsleyasher/dsh-knowledge-base)
+> Repository: [KingsleyAsher/Personal-Knowledge-Base](https://github.com/KingsleyAsher/Personal-Knowledge-Base) · Release archive: [local-dsh-knowledge-base-3.2.3.tgz](https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases/download/v3.2.3/local-dsh-knowledge-base-3.2.3.tgz) · npm package: [`@kingsleyasher/dsh-knowledge-base@3.2.3`](https://www.npmjs.com/package/@kingsleyasher/dsh-knowledge-base)
 >
-> npm install command: `npm install @kingsleyasher/dsh-knowledge-base@3.2.2` · DSH CLI install into the `desktop` profile: `dsh plugin --profile desktop add @kingsleyasher/dsh-knowledge-base@3.2.2` (replace the profile name as needed). See the [DeepSeek Harness 0.4 upgrade guide](../DSH-0.4-UPGRADE.en.md) for full steps.
+> npm install command: `npm install @kingsleyasher/dsh-knowledge-base@3.2.3` · DSH CLI install into the `desktop` profile: `dsh plugin --profile desktop add @kingsleyasher/dsh-knowledge-base@3.2.3` (replace the profile name as needed). See the [DeepSeek Harness 0.4 upgrade guide](../DSH-0.4-UPGRADE.en.md) for full steps.
 
 Date: 2026-12-24.
 

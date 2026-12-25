@@ -183,7 +183,7 @@ export async function connectRuntime(options){
    get privateDir(){return link?.privateDir??path.join(path.resolve(options.home??defaultServiceHome()),lastWelcome.library.instanceId)},
   get identity(){return lastWelcome.library},
   client:{get welcome(){return link?.client.welcome??structuredClone(lastWelcome)},async call(method,args={},opts={}){if(!link||closed){if(!closed)void reconnect();throw Object.assign(error(reconnectError?.code??'SERVICE_STARTING',reconnectError?.message??(closed?'知识库正在安全更新，正在等待新版接管':'知识库服务正在建立连接')),{transport:true});}try{return await link.client.call(method,args,opts);}catch(e){if(!draining&&(e.transport||e.code==='UNAUTHORIZED'))void reconnect();throw e;}},subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},close(){void runtime.close();}},
-  async close(){disposed=true;closed=true;clearInterval(timer);listeners.clear();await link?.close();link=null;},
+  async close(){disposed=true;closed=true;clearInterval(timer);listeners.clear();const current=link;link=null;if(!current)return;try{await Promise.race([current.client.call('service.release'),pause(500)])}catch{}await current.close().catch(()=>{});},
  };return runtime;
 }
 

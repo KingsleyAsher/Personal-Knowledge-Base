@@ -4672,11 +4672,15 @@ body:not([data-ds-dark-theme]) .kbm option{background:#fff;color:#0f1115}
     }
     // END GENERATED TODO LIFECYCLE UI
 
-    const RELEASE_VERSION = '3.2.2'
+    const RELEASE_VERSION = '3.2.3'
     const RELEASE_NOTICE_STATE_KEY = 'dsh-kb-release-state'
     // Keep shipped releases for summaries of versions skipped during this upgrade.
     // Patch-only installs stay quiet unless an entry opts into force; unread older notes do not widen the range.
     const RELEASE_NOTICES = [
+      {version:'3.2.3',items:[
+        '修复 DSH 退出或更新重启后，知识库共享服务仍以 DeepSeek Harness.exe 进程驻留约 30 秒、导致自动更新安装器提示“应用未关闭”的问题：DSH 宿主断开或客户端正常关闭时，共享服务会在约 1 秒内主动退出。',
+        '已安装 3.2.2 的用户更新到 3.2.3 后生效；升级到 3.2.3 的那一次仍由旧版服务收尾，之后不再出现约 30 秒的进程残留。',
+      ]},
       {version:'3.2.2',items:[
         '修复自动更新在慢速镜像或被内容审查拦截的分片下超时，界面提示“Failed to fetch / 自动更新未完成”的问题：下载与准备改为宿主后台任务，界面轮询进度；优先使用 npmmirror/npm 包镜像与 Gitee/GitCode 分片（分片暂时性失败自动重试），并缩短国内直链的等待上限。',
         '已下载的校验安装包会保留复用；自动更新失败后重新打开界面或再次点击“安装新版本”即可继续安装。仍使用 3.2.0/3.2.1 的用户若自动更新报错，请重试一次或手动安装 3.2.2。',

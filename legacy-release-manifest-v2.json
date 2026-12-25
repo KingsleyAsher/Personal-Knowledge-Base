@@ -1,23 +1,23 @@
 {
   "package": "@local/dsh-knowledge-base",
   "version": "3.1.10",
-  "buildId": "2e4d792997fb6be2",
+  "buildId": "32c8b685b8766cfc",
   "tgz": "local-dsh-knowledge-base-3.1.10.tgz",
-  "bytes": 15685081,
-  "sha256": "f46edfa130089c265a9c38cbc30ea389b1eaa17618a400272283591fb93ae56c",
-  "integrity": "sha512-4H/LAlcA3qqxxX7UsUmWUz1xTKf6aCPeQ3XBIuZkSbk6PFW1b/+1qrinnCPdHv3RyST2yxQwsp++1GkI11E1cQ==",
-  "packageFileCount": 528,
+  "bytes": 15688892,
+  "sha256": "73f920abaea57d291e753d20d78ef0bf86cd20e3353b87579f91d8b563e89ecb",
+  "integrity": "sha512-TSQMuF9PuBSLheBbbDPQcAR+WhTY8dPrtJ9GM1Y4NZEgxVMQhIrSInTouf4uitY2AEaD6ZhTt8txDkZPxRakQA==",
+  "packageFileCount": 530,
   "buildFileCount": 379,
   "files": [
     {
       "path": "ARCHITECTURE.en.md",
       "bytes": 4199,
-      "sha256": "94570db58f39fce2e39185c58ce1a9cfacff2c12124956fa713641c9c53b3e04"
+      "sha256": "583eef5e44491b6587df872897672b6d3388d85605dd80b32202b27896abab17"
     },
     {
       "path": "ARCHITECTURE.md",
       "bytes": 4723,
-      "sha256": "f4c200103ac505a07e230167aa0d852653a6e981ec012907a508475e458f9db2"
+      "sha256": "0ad6b0c627c9cda6eca1b14ae7d4abb1c4e8fb94f8f079597e7ce528f83c81cf"
     },
     {
       "path": "BETA4.md",
@@ -47,12 +47,12 @@
     {
       "path": "DEVELOPMENT.en.md",
       "bytes": 3159,
-      "sha256": "bad5323bde3489d6fe45de49679d02376ecd5c954a05b457484325e5842dd313"
+      "sha256": "bb7adb7de02b8c0f38a1adf6b1f9501154dbd469a55858a511a78e196d8abbc6"
     },
     {
       "path": "DEVELOPMENT.md",
       "bytes": 3518,
-      "sha256": "f2cb429123208f7b410f6e65fd0dfcc3593e497c4ff52dc4a09614008d7ada59"
+      "sha256": "b79fcf9ad28f5c95ff3f71603993d8cd0a28d145e18400a594b3c1bacfdaed0f"
     },
     {
       "path": "EXISTING-FRAMEWORK-OPTIMIZATION.md",
@@ -67,12 +67,12 @@
     {
       "path": "MONOREPO.md",
       "bytes": 2527,
-      "sha256": "f84eef17d04d2da0f4d76cdc07fadd5e2773a8c93290cf30bf26ad3aeecb7c36"
+      "sha256": "4275bbf598f336d4c28002a95b49e1855e30861ffc10a18d27e9fa8a2a096c49"
     },
     {
       "path": "PARSING-PREVIEW.md",
       "bytes": 10520,
-      "sha256": "dffd6be2e7f96c389060611674521f7df67a0da91cad8c89769168ce972a0255"
+      "sha256": "f79771dec9f21ad14a7d2b6d1b83ec053fbf6974e58ffbf94eb646a285ebd232"
     },
     {
       "path": "PERFORMANCE.md",
@@ -86,38 +86,38 @@
     },
     {
       "path": "PROJECT-RECORD.en.md",
-      "bytes": 132308,
-      "sha256": "5164a7b7ff230720f29b7b4c32ba49b2b9dc00981938f96ed1633bad8e594279"
+      "bytes": 134299,
+      "sha256": "7e03488ea26a27cce15ee990bf8c07ce80603b3e3832b55c147654e05ca4f731"
     },
     {
       "path": "PROJECT-RECORD.md",
-      "bytes": 116438,
-      "sha256": "74bc24ef4b28fa593bf8ee599d92452edb601c5e56ce22ec37453063e983e63d"
+      "bytes": 118149,
+      "sha256": "fd2da83550e7be2a2e196f6c41d2d1303e3f3fa03819ae0870221051b14efea3"
     },
     {
       "path": "README.md",
-      "bytes": 13930,
-      "sha256": "068d2337975417011a7afa112d37f1bad197cb40ac2e0e2aa7ca544b4c90fe17"
+      "bytes": 14509,
+      "sha256": "33915ef68eca6ad2f85b9ff05b1b0810c5735fe9a96762e5ad26d931e8032e47"
     },
     {
       "path": "README.zh-CN.md",
-      "bytes": 13901,
-      "sha256": "6a407ecbef558a3f49e399a593fa31751ba2ea8877c01f9db4438c60fbfd0257"
+      "bytes": 14295,
+      "sha256": "72bffa7cfd479c9d1f70d4c3f169f15695d500e8bea672561fc03b62bf0d978b"
     },
     {
       "path": "RELEASE.en.md",
-      "bytes": 80323,
-      "sha256": "bd3f903b5db4c728067ec6088b985afc9c60a8f59414d9b6ef37871ca5ba4907"
+      "bytes": 82746,
+      "sha256": "9e5b8faafe1b5a343623e36bd164e7a49d82dc88a88cb200d2a15359a1df2266"
     },
     {
       "path": "RELEASE.md",
-      "bytes": 72451,
-      "sha256": "a529c0456fd72e00000f889fbbf3c05c39c449625d784213f7850414026a9b1c"
+      "bytes": 74588,
+      "sha256": "ee62e1bca4ed80862f76841feb6ea7948aee0ff290866ec699931a239b0198c2"
     },
     {
       "path": "RETRIEVAL.md",
       "bytes": 12160,
-      "sha256": "37253822b1d4b9bf15923bffafa4df7d74774e37d80464525ba67b250130c9be"
+      "sha256": "7691b0b5b3e65e94c781e1fc29e54f9483419f80700c06d2bfe1e9714d0b5a85"
     },
     {
       "path": "SECURITY.md",
@@ -132,22 +132,22 @@
     {
       "path": "VERSIONING.en.md",
       "bytes": 6179,
-      "sha256": "0b0fcfde063a7bdd28fc92d35365765235d3771b9f096c199365d41fa3208d87"
+      "sha256": "e135ebb5658cff52ca55bf555eb7646cf8c5632638ef32c0b66a243cc109890e"
     },
     {
       "path": "VERSIONING.md",
       "bytes": 6249,
-      "sha256": "9e308d99b03884a03d643701d34d0ad2666243cea4d0656d32a74354065de84e"
+      "sha256": "63d8992209ceab46e6b06eced731beee5f85af9b03416b35d91e1b92f12de5c3"
     },
     {
       "path": "WORKBENCH.en.md",
       "bytes": 29043,
-      "sha256": "bced427e16d203f297c40786e44866069428c59cbbea7be1d76c0f054434f060"
+      "sha256": "bbecfaff5413da681a4c310ce7243475077059706c8430bd399b46cb85cc0364"
     },
     {
       "path": "WORKBENCH.md",
       "bytes": 24466,
-      "sha256": "3a6cf9f36890b37d78f6abd5cffe453d7e808c5ed590e16a8487111b3105ed30"
+      "sha256": "848c32844a2eb6bed7d9bc219900ea2003578814abf4d22099491fa0f51ba23e"
     },
     {
       "path": "browser-extension/background.js",
@@ -212,12 +212,12 @@
     {
       "path": "docs/DSH-0.4-UPGRADE.en.md",
       "bytes": 8517,
-      "sha256": "d17949556f614a52e537692d85f54fcaded70396073a7204374a3eb7562929a1"
+      "sha256": "8f98b3130b88335cab624ed632fa4b6e80e2fcf8ee4b1830b36b8a47343a4bea"
     },
     {
       "path": "docs/DSH-0.4-UPGRADE.md",
       "bytes": 7672,
-      "sha256": "856ae7dff8ab108fdaaaa69401b513da2e0a29a3251115984d215649ec4e7b55"
+      "sha256": "4ecaa4861b731d5efad2e6d754cba0ecbc7984700115510af55febe0f6657c51"
     },
     {
       "path": "docs/LEGACY-246-BOOTSTRAP.md",
@@ -242,12 +242,12 @@
     {
       "path": "docs/UPDATE-RECOVERY.en.md",
       "bytes": 3089,
-      "sha256": "e2fc19c97ef074fed92432e3271d13e8750b8dcae429e5e48202a9599972dad5"
+      "sha256": "e74189cdfcd3b05c2bde1a2c11abec3ca0fed4670c20ee95a467e0c1a44c87c5"
     },
     {
       "path": "docs/UPDATE-RECOVERY.md",
       "bytes": 8536,
-      "sha256": "17ca356907f0dd98a59c3db43b880dff6685ec1200b5a38c648b8964c4dc0b18"
+      "sha256": "715ade55e3b8fe0cf68b27bd7caaf6fcee137a2d6ecfee5b52f1a0f7f5505502"
     },
     {
       "path": "docs/WINDOWS-SIGNING.md",
@@ -257,12 +257,12 @@
     {
       "path": "docs/client/ARCHITECTURE.en.md",
       "bytes": 1351,
-      "sha256": "0ad38d7e7d024fb6f606a20954d57975373f9b68c929a6d835704b104796d9bc"
+      "sha256": "ae47246b8443c640907ac995dee190334d77dbbef3c985ca0fa133c463920be4"
     },
     {
       "path": "docs/client/ARCHITECTURE.md",
       "bytes": 1315,
-      "sha256": "b4cdbc53a4af1909da267a195c5eff08727c9e663b58d2095d37cdf50b9fc8d2"
+      "sha256": "f18d00becfd8a4a7b547619c9d90198a1edb7d80be92074034dabed7c14acdc0"
     },
     {
       "path": "docs/client/CONTRIBUTING.md",
@@ -277,12 +277,12 @@
     {
       "path": "docs/client/DEVELOPMENT.en.md",
       "bytes": 2087,
-      "sha256": "262e6adda890cd3d42d50dfb3a34f8e7341951b82add39133d7ad7b22b9fa4ca"
+      "sha256": "0ebe42c238834034178077cc4f1ce6f54f52d2598859764596db00af614aca2b"
     },
     {
       "path": "docs/client/DEVELOPMENT.md",
       "bytes": 2088,
-      "sha256": "d6381b785054dc8aae03efa1febbcb0dd28d554bee51594653a4c5b05e1893a9"
+      "sha256": "3cc7ec49c89e84bf1483ae1d8b1638de4ec72efdd098ef331a6495a19b4f86e9"
     },
     {
       "path": "docs/client/EXISTING-FRAMEWORK-OPTIMIZATION.md",
@@ -301,33 +301,33 @@
     },
     {
       "path": "docs/client/PROJECT-RECORD.en.md",
-      "bytes": 31580,
-      "sha256": "90bdce0acdf62fa9bc057434e8f1fc555d7c038bc005abaafb74bdbee4de3b4c"
+      "bytes": 32135,
+      "sha256": "2f0db589aa976d910d48e12a6521c442127447a5a49a49c619afbff72ee2a313"
     },
     {
       "path": "docs/client/PROJECT-RECORD.md",
-      "bytes": 30244,
-      "sha256": "cbfea05573ae4036d38cc2c359e906e4087034b4a9591165b208547e02c3ad00"
+      "bytes": 30683,
+      "sha256": "b12e4e570b34bac2d24c0df0d12ef55f2f0f013dbf8cf40a0ebe61e6f4a1a07c"
     },
     {
       "path": "docs/client/README.md",
       "bytes": 3979,
-      "sha256": "752761367675a925fed2b780489cf6f339363051a73aed3c2b7b918ebf426fed"
+      "sha256": "cb86ce8a85cd12352e65bb2eb7e459311e9ed83c5b1696f36c4c203b0099c420"
     },
     {
       "path": "docs/client/README.zh-CN.md",
       "bytes": 3282,
-      "sha256": "a3c79b6a869df1692264135f0d776eecbb86cd32c2e44c080d15af4f34185b46"
+      "sha256": "0faa43454453b91720be1a4195a1cb48408ba940d83174f13b852ba111f2c911"
     },
     {
       "path": "docs/client/RELEASE.en.md",
-      "bytes": 20503,
-      "sha256": "3bfb5d4cc664bc1aedfd7dea8c30293dc8825e6055b15d407a07f8301d7f754a"
+      "bytes": 20927,
+      "sha256": "866fb2b25a0e86b35ca135159d5107ec4e23f07dbeaaf575114b4ffcc1c20faf"
     },
     {
       "path": "docs/client/RELEASE.md",
-      "bytes": 19890,
-      "sha256": "577958904db58cfa80589200b8ec0b43bfc892194b8d7a140a02caea27dd56fa"
+      "bytes": 20261,
+      "sha256": "8505ed013ea5dd93900aaaa33a18c3bd65a910791e688551e88d75e4dbcfd93e"
     },
     {
       "path": "docs/client/RETRIEVAL.md",
@@ -347,22 +347,22 @@
     {
       "path": "docs/client/VERSIONING.en.md",
       "bytes": 675,
-      "sha256": "c68b2460d37a82c7fedf3c58eb51fd54d518062384a1db8fe7d719b5cfdfddf2"
+      "sha256": "209e4e1641ab35ceed58c1ddc03e3efc60a01357118b9ffd5f96da6d2bdd9150"
     },
     {
       "path": "docs/client/VERSIONING.md",
       "bytes": 666,
-      "sha256": "7f49d139c0ad95178fc10610b3fc5afa47533082e35e0e38da5607c74d57d3ce"
+      "sha256": "b21faa14b660cf847aa2e5c314ba6769a42b3078c8b84f76db3527a6342757f5"
     },
     {
       "path": "docs/client/WORKBENCH.en.md",
       "bytes": 1898,
-      "sha256": "12d0a3e514d5bace7ebfe12a4cdcd70270433ff6b498cb73fb0d1e4c03d955ea"
+      "sha256": "f54534cd945863f0a32dd33364522caa7b79f656af597f932c63ca20dc9d62d3"
     },
     {
       "path": "docs/client/WORKBENCH.md",
       "bytes": 2038,
-      "sha256": "e810f4c07d717bad594e53da009fb79de8b4842bc189c16aa77c7a210ad2ec6b"
+      "sha256": "d078ad84630bfc241845adbba3ac743940d98d99909e2f5af63f3ee91fa4b1df"
     },
     {
       "path": "docs/client/skills/personal-knowledge-base/SKILL.md",
@@ -422,12 +422,12 @@
     {
       "path": "docs/releases/client-2.0.3.en.md",
       "bytes": 859,
-      "sha256": "0e72e4230088264fa8412e5512289a6c8f8e62c5b3b6a53ffbc78def5d953819"
+      "sha256": "5029d37d993d5ecdb65450cca780aca3986f5966ae224d6e64ec458986c4b81b"
     },
     {
       "path": "docs/releases/client-2.0.3.md",
       "bytes": 700,
-      "sha256": "c603a687c10a816df66298ebe8df1ce89ca7bd50abc42967b7bb503e82e90a7a"
+      "sha256": "55626898505f528a00cbdec95d1e0a6d89f819a4d25444a883793bf85c79128c"
     },
     {
       "path": "docs/releases/plugin-2.4.1.md",
@@ -582,22 +582,22 @@
     {
       "path": "docs/releases/plugin-3.1.8.en.md",
       "bytes": 2904,
-      "sha256": "aa4f734b036fe43ac63463d227e73ddc0e1859d1b8d0603164ac5b0adce9666c"
+      "sha256": "6c7f941bf1df0fa7c2a02260e558cbce3335528a82762bd34e9a327a767691a5"
     },
     {
       "path": "docs/releases/plugin-3.1.8.md",
       "bytes": 2589,
-      "sha256": "9456415ca201bbffbdcddaa4ab468de103a2990cf58943430d1ec430f1be02f3"
+      "sha256": "e351c5fe2ea72b8997e0bea73de02fc378b9c77200fada7a82a911a0be479ca9"
     },
     {
       "path": "docs/releases/plugin-3.1.9.en.md",
       "bytes": 2455,
-      "sha256": "cdd42ef01493ee1e375ffa2a628a22af295f5d78f6c8eb8dc14b3af05dea4d07"
+      "sha256": "4049b9cfa891abe04c61c686473acbae112b8b2b2aa8ac0709f489e16c88d060"
     },
     {
       "path": "docs/releases/plugin-3.1.9.md",
       "bytes": 2255,
-      "sha256": "7477545062b905783f52615288a376021457c6bdec7d3b574f071416054ec8fc"
+      "sha256": "ea65d5d6be65c9d25bce1cfee62bf51105e4bdc8d09c6453a6cacce3a05195b3"
     },
     {
       "path": "docs/releases/plugin-3.2.0.en.md",
@@ -630,6 +630,16 @@
       "sha256": "069b89f20c929354bbb3292fabe067db181d5c42d442ab8e7452d52deb299ca6"
     },
     {
+      "path": "docs/releases/plugin-3.2.3.en.md",
+      "bytes": 2375,
+      "sha256": "24008d75b2117992aac0dc22c29d710cca9478e8266b4158defdab90f5898ce8"
+    },
+    {
+      "path": "docs/releases/plugin-3.2.3.md",
+      "bytes": 2099,
+      "sha256": "a873c2f1f3cdba3d30f440a24fd78f098017d8d2ee3df7c4724c0996439ffdb6"
+    },
+    {
       "path": "docs/validation/windows-auto-update-2.4.13.md",
       "bytes": 3805,
       "sha256": "02822cc5ddeac8cdc59e89c2445166551325bce0b962ca44129ed405c9615738"
@@ -651,8 +661,8 @@
     },
     {
       "path": "packages/kb-contracts/index.js",
-      "bytes": 14596,
-      "sha256": "9a7605b11fe919e201b233c433eafa8d3eb783a5b0c3edad69823fb52cb44855"
+      "bytes": 14651,
+      "sha256": "2e1b263e0e276ecce630e7f7ce95f0ae2781724e331437ef08bb180aff65c9b5"
     },
     {
       "path": "packages/kb-contracts/node.js",
@@ -961,8 +971,8 @@
     },
     {
       "path": "packages/kb-service/compatibility.js",
-      "bytes": 1961,
-      "sha256": "73e68f123d682f60fc5f5ea7756470786f50bf9750f45faa7f20b4fbcb7e5040"
+      "bytes": 1989,
+      "sha256": "fcc9bd8ee6d7e8fa9b774f3aee5b5bdc56525b063f44d5a8ff6a6495b2b3dbcd"
     },
     {
       "path": "packages/kb-service/desktop-files.js",
@@ -1111,8 +1121,8 @@
     },
     {
       "path": "packages/kb-service/runtime.js",
-      "bytes": 14288,
-      "sha256": "e7a307abff5c15590e9be407dff4d7a60645704cbb93541d9b749baad4803a23"
+      "bytes": 14425,
+      "sha256": "60895822281643d07dbb610dfc6f010be0b12a61adeea33b7aafc498176d2dd1"
     },
     {
       "path": "packages/kb-service/safe-update.js",
@@ -1121,8 +1131,8 @@
     },
     {
       "path": "packages/kb-service/service.js",
-      "bytes": 46810,
-      "sha256": "340784e0896f57d76967149130d70341f41f3daec0c26d4768952045189f6573"
+      "bytes": 48094,
+      "sha256": "8c94cd0332ec4dba2b23a4d7e450e78715fe776a0bf0728f6e9668acea44d4ae"
     },
     {
       "path": "packages/kb-service/tool-definitions.json",
@@ -1381,8 +1391,8 @@
     },
     {
       "path": "src/client/index.js",
-      "bytes": 511335,
-      "sha256": "0a9c40833a84e3a3094fea3a38cfc5c907a7ae0dea66906456241de80ac8fd4b"
+      "bytes": 511823,
+      "sha256": "a8ad023f0c42b5df24b0b8b2b8df62c8120364d0197c9f313a141e5233f4e386"
     },
     {
       "path": "src/client/knowledge-ui.css",

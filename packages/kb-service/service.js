@@ -31,7 +31,7 @@ import {startClipper} from './clipper.js'
 import {extensionArchive} from './extension.js'
 import {createLegacyPorts} from './legacy-ports.js'
 
-export const SUPPORTED = Object.freeze(['host.tool', 'service.health', 'service.prepareUpgrade', 'service.shutdown', 'connection.grant', 'connection.revoke', 'migration.preview', 'migration.commit', 'migration.recover', 'adapter.dispatch', 'library.snapshot', 'library.tree', 'document.read', 'document.readForEdit', 'document.create', 'document.save', 'state.patch', 'search.query', 'relations.query', 'inbox.list', 'inbox.organize', 'inbox.organizeStatus', 'inbox.organizeResolve', 'inbox.organizeBridge', 'policy.get', 'policy.setIndexExcluded', 'events.subscribe', 'operation.status', 'task.get'])
+export const SUPPORTED = Object.freeze(['host.tool', 'service.health', 'service.prepareUpgrade', 'service.shutdown', 'service.release', 'connection.grant', 'connection.revoke', 'migration.preview', 'migration.commit', 'migration.recover', 'adapter.dispatch', 'library.snapshot', 'library.tree', 'document.read', 'document.readForEdit', 'document.create', 'document.save', 'state.patch', 'search.query', 'relations.query', 'inbox.list', 'inbox.organize', 'inbox.organizeStatus', 'inbox.organizeResolve', 'inbox.organizeBridge', 'policy.get', 'policy.setIndexExcluded', 'events.subscribe', 'operation.status', 'task.get'])
 const legacyRead = new Set(['atlas.snapshot', 'atlas.tree', 'atlas.detail', 'search.list', 'reading.list', 'reading.export', 'review.list', 'atlas.relations', 'capture.list', 'capture.inbox-files', 'inbox.list', 'index.policy.get'])
 const legacyWrite = new Set(['reading.progress', 'reading.annotate', 'reading.delete', 'review.update'])
 export async function libraryIdentity(root) {
@@ -70,7 +70,7 @@ export async function startService({ library, privateDir, python, sources = {}, 
   let ownerHandle
   try { ownerHandle = await open(ownerFile, 'wx'); await ownerHandle.writeFile(JSON.stringify({ pid: process.pid, birth, bootId, instanceId })); await ownerHandle.sync() }
   catch (e) { if (e.code === 'EEXIST') throw error('STATE_BUSY'); throw e } finally { await ownerHandle?.close() }
-  let upgradeDraining = false, heavyReads = 0;
+  let upgradeDraining = false, heavyReads = 0, adapterExitTimer;
   let fileWatcher, fileEventTimer, firstFileEvent=null, fileGlobal=false, catalogChanged=false;const fileChanges=new Set()
   const filePolicyPaths = new Set(['.kbmeta/kb.json', '.kbmeta/shared-policy.json', '.kbmeta/index-policy.json', '索引层/文件目录.json'])
   function fileChanged(_event, filename) {
@@ -101,7 +101,21 @@ export async function startService({ library, privateDir, python, sources = {}, 
   let bridge, kernel, maintenance, automaticTimer, closing = false, closePromise, ready = false, sequence = 0, timer
   const queue = serialQueue(), connections = new Map(), contexts = new AsyncLocalStorage(), ring = []
   const send = (id, frame) => { if (bridge?.stdin.writable) {const payload=JSON.stringify({ id, frame })+'\n'; if(Buffer.byteLength(JSON.stringify(frame))>1048576) throw error('BAD_REQUEST','Response exceeds frame limit'); bridge.stdin.write(payload)}  }
-  const disconnect = id => { connections.delete(id); if (bridge?.stdin.writable) bridge.stdin.write(JSON.stringify({ id, close: true }) + '\n') }
+  // DSH exits stop the host process at once, leaving a detached service alive.
+  // A host-adapter connection that vanishes therefore means the host is gone,
+  // not that it will reconnect: follow it down instead of waiting out idleMs.
+  const hasActiveConnection = () => [...connections.values()].some(c => !c.released)
+  function closeAfterLastConnection(delay = 1000) {
+    clearTimeout(adapterExitTimer)
+    if (closing || hasActiveConnection()) return
+    adapterExitTimer = setTimeout(function check() {
+      adapterExitTimer = null
+      if (closing || hasActiveConnection()) return
+      if (heavyReads > 0) { adapterExitTimer = setTimeout(check, 200); return }
+      void close().catch(e => console.warn('[kb-service-exit] ' + String(e.code ?? e.message)))
+    }, delay)
+  }
+  const disconnect = id => { const c=connections.get(id); connections.delete(id); if (bridge?.stdin.writable) bridge.stdin.write(JSON.stringify({ id, close: true }) + '\n'); if(c?.kind==='dsh-adapter') closeAfterLastConnection() }
   let auth, writeSequence
   const ledgerDir = path.join(privateDir, 'operations')
   try { auth = await createAuthorization({ privateDir, python, identity }); await mkdir(ledgerDir, { recursive: true }); writeSequence = (await readJson(path.join(privateDir,'sequence.json'),{value:0})).value }
@@ -131,6 +145,7 @@ export async function startService({ library, privateDir, python, sources = {}, 
   async function close() {
     if (closePromise) return closePromise
     closing = true
+    clearTimeout(adapterExitTimer);adapterExitTimer=null
     closePromise = queue(async () => {
       fileWatcher?.close();fileWatcher = null;clearTimeout(fileEventTimer);await clipper?.close();clearInterval(timer);clearInterval(automaticTimer);clearTimeout(pendingEvent);unsubscribe?.();broker?.dispose();engines?.dispose();maintenance?.dispose();kernel?.dispose();
       if(bridge && bridge.exitCode===null){
@@ -170,7 +185,7 @@ export async function startService({ library, privateDir, python, sources = {}, 
     if(upgradeDraining && call.method!=='service.health')throw error('STATE_BUSY','Service is draining for an update')
     const a = call.args, caller = currentGrant(), lib = kernel.workbench.libraryState
     const wb = operation => kernel.dispatch({ ...operation, expectedKbId: kbId }, caller)
-    if (call.method === 'service.health') return { library: identity, bootId,upgradeHandoff:1,serviceBuildId:runtimeBuildId, compatibility:SERVICE_COMPATIBILITY, coreVersion:KERNEL_VERSION, active: await active(), connections: [...connections.values()].filter(c => c.authenticated).length, writers: 1, indexers: maintenance ? 1 : 0, index:maintenance?.status(),dsh:broker?.status(),providers:vectorProfiles?.info(),clipper:clipper?{endpoint:clipper.endpoint}:null,supported }
+    if (call.method === 'service.health') return { library: identity, bootId,upgradeHandoff:1,serviceBuildId:runtimeBuildId, compatibility:SERVICE_COMPATIBILITY, coreVersion:KERNEL_VERSION, active: await active(), connections: [...connections.values()].filter(c => c.authenticated && !c.released).length, writers: 1, indexers: maintenance ? 1 : 0, index:maintenance?.status(),dsh:broker?.status(),providers:vectorProfiles?.info(),clipper:clipper?{endpoint:clipper.endpoint}:null,supported }
     if (call.method === 'service.prepareUpgrade') {
       const hasOtherClients = [...connections.values()].filter(c=>c.authenticated).length>1
       if (hasOtherClients && connection.kind!=='dsh-adapter') throw error('STATE_BUSY','知识库仍有其他连接，更新已延后，旧版本保持可用')
@@ -185,6 +200,12 @@ export async function startService({ library, privateDir, python, sources = {}, 
       return {closing:true,bootId,pid:process.pid}
     }
     if (call.method === 'service.shutdown') { setTimeout(() => { void close() }, 100); return { closing: true } }
+    if (call.method === 'service.release') {
+      connection.released = true
+      if (hasActiveConnection()) return { closing: false }
+      closeAfterLastConnection(100)
+      return { closing: true }
+    }
     if (call.method === 'connection.grant') return auth.issue(a.label, a.access, a.expiresAt)
     if (call.method === 'connection.revoke') { await auth.revoke(a.grantId); for (const [id, c] of connections) if (c.grantId === a.grantId) disconnect(id); return { revoked: true } }
     if (call.method === 'migration.preview') return migration.preview(a.sourceHandles)
@@ -443,7 +464,7 @@ export async function startService({ library, privateDir, python, sources = {}, 
       lines.on('line', line => {
         let message; try { message = JSON.parse(line) } catch { return }
         if (message.ready) { ready = true; clearTimeout(timeout); resolve(); return }
-        if (message.closed) { connections.delete(message.id); return }
+        if (message.closed) { const c=connections.get(message.id); connections.delete(message.id); if(c?.kind==='dsh-adapter') closeAfterLastConnection(); return }
         if (!message.frame) return
         const id = message.id, frame = message.frame; 
         let connection = connections.get(id)
