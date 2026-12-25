@@ -113,6 +113,11 @@ test('Windows shared pipe transfers large preview blocks and desktop search meta
     assert(saved.keySaved);assert(!JSON.stringify(saved).includes('synthetic-offline-credential'))
     const after=(await desktop.call('providers.get')).retrieval
     assert(after.credentialStatus.embedding);assert(!after.config.enabled)
+    const rank=await desktop.call('workspace.write',{operation:{op:'retrieval.save-rerank',expectedRevision:after.config.revision,
+      profile:after.profile,rerank:{enabled:false,endpoint:'https://example.invalid/rerank',model:'rank'},rerankApiKey:'synthetic-rerank-key'}})
+    assert(rank.keySaved);assert(!JSON.stringify(rank).includes('synthetic-rerank-key'))
+    const rankSettings=(await desktop.call('providers.get')).retrieval
+    assert(rankSettings.credentialStatus.rerank);assert.deepEqual(rankSettings.config.embedding,after.config.embedding)
     const [first, result] = await Promise.all([
       checkMedia(operation=>host.call('adapter.dispatch',{operation}),file,data),
       desktop.call('workspace.read',{operation:{op:'search.list',q:'sharedPreviewTest',mode:'fulltext',includeDesktopMetadata:true}})

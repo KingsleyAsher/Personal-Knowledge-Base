@@ -9,7 +9,7 @@
 
 围绕本地文件构建的 Windows 知识工作台：浏览资料、并排阅读、编辑笔记和探索关联。客户端可以独立使用，也可以与 [DSH 知识库插件](https://github.com/KingsleyAsher/Personal-Knowledge-Base) 共库联动。
 
-**客户端 2.0.3 · 共享知识库插件源码 3.4.0 · Windows x64**
+**客户端 2.0.3 · 共享知识库插件源码 3.4.1 · Windows x64**
 
 ## 主要能力
 
@@ -35,11 +35,11 @@
 
 ## 验证范围
 
-Validation scope / 验证范围：[客户端 2.0.3 说明](../releases/client-2.0.3.md) · [插件 3.4.0 说明](../releases/plugin-3.4.0.md)。历史界面验收不等于本次正式安装验证。
+Validation scope / 验证范围：[客户端 2.0.3 说明](../releases/client-2.0.3.md) · [插件 3.4.1 说明](../releases/plugin-3.4.1.md)。历史界面验收不等于本次正式安装验证。
 
 采用 MIT 许可证；第三方依赖保留各自许可，见 [第三方说明](THIRD-PARTY-NOTICES.md)。
 
 更新策略统一为所选通道内所有新版本自动更新（含跨大版本与预览版）；不再逐次要求手动确认。客户端在线执行链路仍未完成，详见 [版本规则](../../VERSIONING.md)。
 
 
-Paired plugin source / 配套插件源码：**3.4.0**。[原件索引架构](../ORIGINAL-FILE-INDEX-ARCHITECTURE.md)。
+Paired plugin source / 配套插件源码：**3.4.1**。[原件索引架构](../ORIGINAL-FILE-INDEX-ARCHITECTURE.md)。

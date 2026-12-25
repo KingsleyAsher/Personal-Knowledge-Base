@@ -40,11 +40,17 @@ test('automatic API build, cross-language retrieval, one-round cooperation, reus
   const stateDir=await mkdtemp(path.join(os.tmpdir(),'retrieval-')), b={key:'sample',st:{kbId:'kb'},root:stateDir}
   const docs=[{path:'chapter.md',title:'医学资料',text:'# 循环系统\n\n心脏推动血液循环。\n',private:false},{path:'ocean.md',title:'Ocean',text:'# Ocean\n\nDolphins live in water.',private:false},{path:'private.md',title:'Secret',text:'私密心脏资料',private:true}].map(d=>({...d,revision:hash(d.text),tags:[]}))
   let calls=0, failRerank=false, version='1'
+  const rerankRequests=[]
   const secrets=new Map(), credentials={save:async v=>{const id='key-'+secrets.size;secrets.set(id,v);return id},read:async id=>secrets.get(id)||{}}
   const service=createRetrieval({stateDir,binding:async()=>b,versionOf:()=>version,visible:(_b,p,question,include)=>p!=='private.md'||include,
     loadDocuments:async()=>({documents:docs,names:[],nameOnly:0,errors:[]}),credentials,
     fetcher:async(url,args)=>{const body=JSON.parse(args.body)
-      if(url.endsWith('/rerank')) {if(failRerank)return new Response('',{status:503});return Response.json({results:body.documents.map((_,index)=>({index,relevance_score:1/(index+1)}))})}
+      if(url.endsWith('/rerank')) {
+        rerankRequests.push({body,auth:args.headers.Authorization})
+        if(failRerank)return new Response('',{status:503})
+        if(args.headers.Authorization==='Bearer bad-key')return Response.json({results:[]})
+        return Response.json({results:body.documents.map((doc,index)=>({index,relevance_score:doc.includes('Dolphins')?1:0}))})
+      }
       calls+=body.input.length
       return Response.json({data:body.input.map((text,index)=>({index,embedding:/heart|心脏/i.test(text)?[1,0]:[0,1]})).reverse()})
     }})
@@ -61,14 +67,44 @@ test('automatic API build, cross-language retrieval, one-round cooperation, reus
   const before=calls;await service.dispatch(b,{op:'retrieval.resume'});await finish();assert.equal(calls,before)
   const newer=(await service.dispatch(b,{op:'retrieval.get'})).config
   newer.rerank={enabled:true,endpoint:'http://127.0.0.1/rerank',model:'custom-ranking',timeoutMs:4000}
-  await service.dispatch(b,{op:'retrieval.save',config:newer});await finish();failRerank=true
+  const rotate=(revision,key,rerank=newer.rerank)=>service.dispatch(b,{op:'retrieval.save-rerank',expectedRevision:revision,profile:'plugin',rerank,rerankApiKey:key,embeddingApiKey:'ignore-me',config:{enabled:false}})
+  const offline=await rotate(newer.revision,'offline-rank',{...newer.rerank,enabled:false})
+  assert(offline.keySaved);assert.equal(rerankRequests.length,0)
+  await assert.rejects(rotate(newer.revision,'stale'),{code:'CONFLICT'})
+  const enabled=await rotate(offline.revision,'')
+  assert.equal(rerankRequests.at(-1).auth,'Bearer offline-rank')
+  const rotated=await rotate(enabled.revision,' new-rank ')
+  assert(rotated.keySaved);assert(!JSON.stringify(rotated).includes('new-rank'))
+  await assert.rejects(rotate(rotated.revision,'bad-key'),{code:'API_RERANK'})
+  const unchanged=await service.dispatch(b,{op:'retrieval.get'})
+  assert.equal(unchanged.config.revision,rotated.revision);assert.deepEqual(unchanged.config.embedding,ready.config.embedding)
+  assert(unchanged.config.enabled);assert.equal(calls,before);assert.equal(unchanged.progress.state,'synced')
+  for(const retrievalMode of ['hybrid','semantic']){
+    const promoted=await service.search(b,{query:'heart pump',retrievalMode,question:retrievalMode==='semantic'})
+    const request=rerankRequests.at(-1)
+    assert.equal(request.auth,'Bearer new-rank');assert.equal(request.body.query,'heart pump');assert.equal(request.body.model,'custom-ranking')
+    assert.equal(request.body.documents.length,2);assert.equal(promoted.items[0].path,'ocean.md')
+    assert(promoted.retrievalTrace.reranked);assert(promoted.retrievalDisclosure.footer.includes('重排序'))
+  }
+  const count=rerankRequests.length
+  for(const retrievalMode of ['fulltext','exact']) await service.search(b,{query:'心脏',retrievalMode})
+  assert.equal(rerankRequests.length,count)
+  const pinned=await service.search(b,{query:'"心脏"'});assert.equal(pinned.items[0].path,'chapter.md')
+  assert(pinned.retrievalTrace.reranked)
+  failRerank=true
   const fallback=await service.search(b,{query:'heart pump'});assert(fallback.items.length);assert(fallback.warning.includes('重排序'))
-  const withoutPrivate=(await service.dispatch(b,{op:'retrieval.get'})).config;withoutPrivate.allowPrivateCloud=false;withoutPrivate.rerank.enabled=false
+  assert(!fallback.retrievalTrace.reranked);assert.equal(fallback.items[0].path,'chapter.md')
+  failRerank=false
+  const withoutPrivate=(await service.dispatch(b,{op:'retrieval.get'})).config;withoutPrivate.allowPrivateCloud=false
   await service.dispatch(b,{op:'retrieval.save',config:withoutPrivate});await finish()
   const stats=await service.dispatch(b,{op:'retrieval.get'});assert.equal(stats.estimate.uniqueVectorInputs,2)
   await assert.rejects(service.dispatch(b,{op:'retrieval.save',config},'model-session'),{code:'ADMIN_ONLY'})
+  await service.search(b,{query:'心脏',includePrivate:true})
+  assert(!rerankRequests.at(-1).body.documents.some(text=>text.includes('私密心脏资料')))
+  await rotate(stats.config.revision,'',{...newer.rerank,endpoint:'http://localhost/other/rerank'})
+  assert.equal(rerankRequests.at(-1).auth,undefined)
   const previous=stats.estimate.activeModel
-  const changed=structuredClone(stats.config);changed.embedding.model='other-embedding'
+  const changed=structuredClone((await service.dispatch(b,{op:'retrieval.get'})).config);changed.embedding.model='other-embedding'
   await service.dispatch(b,{op:'retrieval.save',config:changed});const switched=await finish()
   assert.equal(switched.progress.state,'synced',JSON.stringify(switched.progress))
   assert.notEqual((await service.dispatch(b,{op:'retrieval.get'})).estimate.activeModel,previous)

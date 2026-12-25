@@ -1302,7 +1302,7 @@ window.__ModuleLoader__.load({
       function RetrievalSettings({ snapshot }) {
         const [data,setData]=R.useState(null), [config,setConfig]=R.useState(null), [embeddingKey,setEmbeddingKey]=R.useState(''), [rerankKey,setRerankKey]=R.useState(''), [busy,setBusy]=R.useState(false), [message,setMessage]=R.useState('')
         const current=R.useRef(true),[trace,setTrace]=R.useState([])
-        const [keyMessage,setKeyMessage]=R.useState('')
+        const [keyMessage,setKeyMessage]=R.useState(''),[rerankMessage,setRerankMessage]=R.useState('')
         const refresh=async(lightweight=false)=>{
           const d=await api({op:'retrieval.get',lightweight,expectedKbId:snapshot.kbId})
           if(current.current){setData(d);setConfig(c=>c||d.config)}
@@ -1317,6 +1317,20 @@ window.__ModuleLoader__.load({
           return()=>{current.current=false;updates.dispose();window.removeEventListener('kbw-policy',changed)}
         },[snapshot.kbId])
         const change=(type,key,value)=>setConfig(c=>({...c,[type]:{...c[type],[key]:value}}))
+        const changeRerank=(key,value)=>{setRerankMessage('');change('rerank',key,value)}
+        const saveRerank=async()=>{
+          const {enabled,endpoint,model}=config.rerank,rerankApiKey=rerankKey.trim()
+          setBusy(true);setRerankMessage('正在保存重排序设置…');setMessage('')
+          try{
+            const result=await api({op:'retrieval.save-rerank',expectedKbId:snapshot.kbId,expectedRevision:config.revision,
+              profile:data.profile,rerank:{enabled,endpoint,model},rerankApiKey})
+            if(!result.saved || (rerankApiKey&&!result.keySaved))throw new Error('未收到保存确认，请刷新检查。')
+            setRerankKey('');setRerankMessage(result.note)
+            setConfig(c=>({...c,revision:result.revision,rerank:result.rerank}))
+            const latest=await refresh(true).catch(()=>null)
+            if(!latest||latest.config.revision!==result.revision||latest.profile!==data.profile)setMessage('重排序设置已保存，请重新打开设置以读取最新配置。')
+          }catch(err){setRerankMessage((err.code?.startsWith('API_')?'重排序未保存：':'未确认保存：')+err.message)}finally{setBusy(false)}
+        }
         const saveKey=async()=>{
           setBusy(true);setKeyMessage('正在保存向量 API Key…');setMessage('')
           try {
@@ -1339,7 +1353,7 @@ window.__ModuleLoader__.load({
           if(op==='test')setMessage('连接正常，向量维度 '+result.dimension)
           else {
             const messages={pause:'索引构建已暂停',resume:'已继续构建 / 重试',retry:'已提交重试',rebuild:'已开始重建向量索引',clean:'旧版本清理已完成',save:enable===false?'向量检索已停用':'配置已保存，已启用自动建库'}
-            if(op==='save'){setKeyMessage(embeddingKey.trim()&&result.saved?'向量 API Key 已加密保存。':'');setEmbeddingKey('');setRerankKey('')}
+            if(op==='save'){setRerankMessage(rerankKey.trim()&&result.saved?'重排序 API Key 已加密保存。':'');setKeyMessage(embeddingKey.trim()&&result.saved?'向量 API Key 已加密保存。':'');setEmbeddingKey('');setRerankKey('')}
             // Keep the form mounted. Task controls do not discard unsaved fields,
             // secrets or the current scroll position while status refreshes.
             const next=await api({op:'retrieval.get',expectedKbId:snapshot.kbId})
@@ -1349,6 +1363,7 @@ window.__ModuleLoader__.load({
         if(!config)return e('p',null,message||'正在读取检索设置…')
         const estimate=data?.estimate, progress=data?.progress
         const endpointChanged=config.embedding.endpoint!==data?.config?.embedding.endpoint
+        const rerankChanged=['endpoint','model','enabled'].some(k=>config.rerank[k]!==data?.config?.rerank[k])
         const canPause=['waiting','scanning','building'].includes(progress?.state), needsRetry=['failed','partial'].includes(progress?.state)
         const taskLabel=canPause?'暂停':needsRetry?'重试':progress?.state==='synced'?'已完成':!config.enabled?'未启用':'继续'
         return e('section',{className:'kbw-panel'},e('h3',null,'全文与向量协同检索'),
@@ -1370,16 +1385,18 @@ window.__ModuleLoader__.load({
             field('文档模板（使用 {text}，通常留空）',config.embedding.documentTemplate,v=>change('embedding','documentTemplate',v)),
             field('切片目标字节数',config.embedding.chunkTarget||2400,v=>change('embedding','chunkTarget',Number(v)),{type:'number',min:512,max:2400}),
             field('片段重叠字节数',config.embedding.chunkOverlap??240,v=>change('embedding','chunkOverlap',Number(v)),{type:'number',min:0,max:480})),
-          e('hr'),e('h4',null,'通用重排序 API'),check('启用重排序',config.rerank.enabled,v=>change('rerank','enabled',v)),
-          e('div',{className:'kbu-field-grid'},field('完整 Rerank 接口地址',config.rerank.endpoint,v=>change('rerank','endpoint',v)),
-            field('重排序模型名',config.rerank.model,v=>change('rerank','model',v))),
-          field('重排序 API Key（留空保留已保存密钥）',rerankKey,setRerankKey,{type:'password',autoComplete:'new-password'}),
-          data?.credentialStatus?.rerank?e('p',{className:'kbw-meta'},'重排序密钥已加密保存，留空继续使用。'):null,
-          e('p',{className:'kbw-meta'},'通用 query + documents 接口，返回 index 与 relevance_score。未配置或失败时使用融合结果。'),
+          e('hr'),e('h4',null,'通用重排序 API'),check('启用重排序',config.rerank.enabled,v=>changeRerank('enabled',v),busy),
+          e('div',{className:'kbu-field-grid'},field('完整 Rerank 接口地址',config.rerank.endpoint,v=>changeRerank('endpoint',v),{disabled:busy}),
+            field('重排序模型名',config.rerank.model,v=>changeRerank('model',v),{disabled:busy})),
+          field('重排序 API Key（留空保留同一接口的密钥）',rerankKey,v=>{setRerankKey(v);setRerankMessage('')},{type:'password',disabled:busy,autoComplete:'new-password'}),
+          e('div',{className:'kbw-actions'},btn(rerankChanged?'保存重排序设置':'保存重排序 API Key',saveRerank,
+            busy||!config.rerank.endpoint.trim()||(!rerankChanged&&!rerankKey.trim())||config.revision!==data.config.revision,{className:'kbw-button kbw-primary'}),
+            e('span',{className:'kbw-meta',role:'status'},rerankMessage||(rerankChanged?'仅保存重排序开关、接口、模型与密钥，不修改向量设置。':rerankKey?'新密钥尚未保存。':data?.credentialStatus?.rerank?'重排序密钥已加密保存，留空继续使用。':config.rerank.endpoint?'尚未保存重排序密钥。':'请先填写重排序接口地址。'))),
+          e('p',{className:'kbw-meta'},'开启后，混合或语义检索会向重排序接口发送查询和最多 40 个候选片段，遵循已保存的私密资料云端授权。失败时保留原排序。'),
           e('div',{className:'kbw-actions','aria-label':'检索配置与索引操作'},btn('仅测试连接',()=>action('test'),busy),btn('保存并启用自动建库',()=>action('save',true),busy,{className:'kbw-button kbw-primary'}),btn('停用向量检索',()=>action('save',false),busy),
             btn(taskLabel,()=>action(canPause?'pause':needsRetry?'retry':'resume'),busy||!config.enabled||progress?.state==='synced',{'aria-label':taskLabel+'索引构建'}),btn('重建本地索引',()=>action('rebuild-local'),busy),btn('重建向量索引',()=>action('rebuild'),busy||!data.config.enabled),btn('清理旧版本',()=>action('clean'),busy)),
           e('p',{className:'kbw-meta'},'升级后自动检查索引，复用兼容向量。本地重建覆盖全文、引用关系、标签、分类和学科；手动重建向量会重新调用接口。'),
-          e('details',{onToggle:ev=>{if(ev.currentTarget.open)api({op:'retrieval.trace',expectedKbId:snapshot.kbId}).then(r=>setTrace(r.traces||[])).catch(err=>setMessage(err.message))}},e('summary',null,'最近检索流程与计算缓存'),trace.map((t,i)=>e('p',{key:i,className:'kbw-meta'},t.steps.join(' → ')+'；分词计算复用 '+(t.cache?.lexicalHits||0)+' / '+(t.cache?.lexicalEntries||0)+'（不是整次结果缓存命中）'))),
+          e('details',{onToggle:ev=>{if(ev.currentTarget.open)api({op:'retrieval.trace',expectedKbId:snapshot.kbId}).then(r=>setTrace(r.traces||[])).catch(err=>setMessage(err.message))}},e('summary',null,'最近检索流程与计算缓存'),trace.map((t,i)=>e('p',{key:i,className:'kbw-meta'},t.steps.join(' → ')+(t.warning?'；'+t.warning:'')+'；分词计算复用 '+(t.cache?.lexicalHits||0)+' / '+(t.cache?.lexicalEntries||0)+'（不是整次结果缓存命中）'))),
           e('p',{role:'status'},message),
           progress?e('div',{className:'kbu-index-state'},e('p',null,'索引状态：'+progress.state+' · 本轮完成 '+(progress.completed||0)+' / '+(progress.total||0)+' · 复用 '+(progress.reused||0)+(progress.error?' · '+progress.error:'')),progress.total>0?e('progress',{'aria-label':'向量索引构建进度',value:progress.completed||0,max:progress.total}):null):null,
           estimate?e('div',null,e('p',{className:'kbw-meta'},'索引位置：'+(estimate.storagePath||'知识库/索引层')),e('p',null,'全文资料 '+estimate.documents+' 份 · 切片 '+estimate.chunks+' 个 · 已生成唯一向量 '+estimate.completedVectors+' · 待生成 '+estimate.pendingVectors),
@@ -4746,11 +4763,15 @@ body:not([data-ds-dark-theme]) .kbm option{background:#fff;color:#0f1115}
     }
     // END GENERATED TODO LIFECYCLE UI
 
-    const RELEASE_VERSION = '3.4.0'
+    const RELEASE_VERSION = '3.4.1'
     const RELEASE_NOTICE_STATE_KEY = 'dsh-kb-release-state'
     // Keep shipped releases for summaries of versions skipped during this upgrade.
     // Patch-only installs stay quiet unless an entry opts into force; unread older notes do not widen the range.
     const RELEASE_NOTICES = [
+      {version:'3.4.1',items:[
+        '重排序接口、模型和密钥可独立保存，无需重新提交向量设置。启用时只验证重排序接口，失败保留原配置。',
+        '最近检索流程会显示重排序模型或回退提示。重排序返回空结果时保留原排序。',
+      ]},
       {version:'3.4.0',items:[
         '隐私设置有变化：若已开启「展示隐私内容」，普通对话现在也能检索私密分区，命中片段可能发给当前模型。不希望这样使用时，请在「知识库设置 → 使用偏好与隐私」中关闭。',
         '需要结合你的偏好、经历或人际关系回答时，模型可按需检索，无需特意说“查知识库”。新会话不会预加载个人画像。@ 知识库提问仍按本次授权范围检索。',

@@ -1,7 +1,7 @@
 {
   "name": "@kingsleyasher/dsh-knowledge-base",
-  "version": "3.4.0",
-  "description": "个人知识库：普通会话按需检索与记录，无需专用预设。支持全文与向量检索、关联资料、收件箱整理和引用问答。",
+  "version": "3.4.1",
+  "description": "个人知识库：普通会话按需检索与记录，无需专用预设。支持全文与向量混合检索、独立配置重排序 API、关联资料、收件箱整理和引用问答。",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/KingsleyAsher/Personal-Knowledge-Base.git"

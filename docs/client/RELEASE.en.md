@@ -1,3 +1,7 @@
+## 2026-12-26 · Plugin 3.4.1 and desktop source
+
+[Plugin 3.4.1](../releases/plugin-3.4.1.en.md) and the desktop source support saving reranker settings and keys independently of embeddings. The published 2.0.3 installer is unchanged.
+
 ## 2026-12-25 · Plugin 3.4.0 and desktop source
 
 [Plugin 3.4.0](../releases/plugin-3.4.0.en.md) supports regular DSH conversations and on-demand profile search. In desktop source, new conversations use the host default instead of requiring a knowledge preset. The published 2.0.3 installer is unchanged.
@@ -22,7 +26,7 @@ The client 2.0.3 installer is unchanged. The shared core ships with plugin 3.2.1
 
 The client 2.0.3 installer is unchanged. The shared core and service ship with plugin 3.2.0, unifying the plugin package name to `@kingsleyasher/dsh-knowledge-base` while keeping DeepSeek Harness 0.4.0-alpha.1 and 0.3.0-rc.5 compatibility. See [client 2.0.3 notes](../releases/client-2.0.3.en.md) and [plugin 3.2.0 notes](../releases/plugin-3.2.0.en.md).
 
-Current client release notes: [Client 2.0.3 · File tree and patrol performance](../releases/client-2.0.3.en.md). Current paired plugin notes: [Plugin 3.4.0](../releases/plugin-3.4.0.en.md). The historical log below is retained in its original language.
+Current client release notes: [Client 2.0.3 · File tree and patrol performance](../releases/client-2.0.3.en.md). Current paired plugin notes: [Plugin 3.4.1](../releases/plugin-3.4.1.en.md). The historical log below is retained in its original language.
 
 ## 插件 2.5.3 / 客户端 1.1.1（2026-11-07）
 

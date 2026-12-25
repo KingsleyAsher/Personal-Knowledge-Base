@@ -174,7 +174,7 @@ export async function startService({ library, privateDir, python, sources = {}, 
     return { rel, absolute: await safePath(root, rel), b }
   }
   async function workspaceOperation(operation,mutation,caller,operationId){
-    if(['retrieval.rebuild-local','retrieval.save-key'].includes(operation?.op)&&!caller.access.includes('admin'))throw error('FORBIDDEN')
+    if(['retrieval.rebuild-local','retrieval.save-key','retrieval.save-rerank'].includes(operation?.op)&&!caller.access.includes('admin'))throw error('FORBIDDEN')
     if(operation?.op?.startsWith('upgrade.framework-')||operation?.op?.startsWith('architecture.')){
       if(!caller.access.includes('admin'))throw error('FORBIDDEN','旧库框架迁移仅供用户设置使用');
       if(operation.expectedKbId!==kbId)throw error('BINDING_CHANGED','知识库身份已改变，请重新预览');
@@ -187,7 +187,7 @@ export async function startService({ library, privateDir, python, sources = {}, 
     if(['overview','files','dirs','index-maintenance.status','index-maintenance.configure','index-snapshots','index-rebuild','setup','bind','probe-folder'].includes(operation.op))return legacyPorts(operation)
     if(operation.op==='index.policy.get')return {ok:true,...readIndexPolicy(root)}
     const result=await kernel.dispatch({...operation,expectedKbId:kbId})
-    if(['retrieval.save','retrieval.save-key'].includes(operation.op)&&vectorProfiles.profile(contexts.getStore()?.kind)==='plugin')await vectorProfiles.markPlugin()
+    if(['retrieval.save','retrieval.save-key','retrieval.save-rerank'].includes(operation.op)&&vectorProfiles.profile(contexts.getStore()?.kind)==='plugin')await vectorProfiles.markPlugin()
     return result
   }
   async function route(call, connection) {

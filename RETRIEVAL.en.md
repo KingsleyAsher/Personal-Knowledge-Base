@@ -2,7 +2,7 @@
 
 [English](RETRIEVAL.en.md) · [简体中文](RETRIEVAL.md)
 
-> Current release: plugin **3.4.0** / client **2.0.3**. The following preserves the retrieval notes and stage history starting from 2.1.3.
+> Current release: plugin **3.4.1** / client **2.0.3**. The following preserves the retrieval notes and stage history starting from 2.1.3.
 
 ## Regular conversations (plugin 3.4.0)
 
@@ -15,6 +15,8 @@ On first opening the library after an update, index checks start automatically. 
 - **Rebuild local indexes** refreshes full text, references and scope memberships from originals without calling the embedding API. Memberships live in memory per catalog snapshot, not as extra vectors for every tag or pair of files.
 - **Rebuild vector index** requests fresh embeddings even when existing ones are compatible and may incur charges. Automatic upgrades prefer reuse and create a new generation only when necessary. Keeping both generations uses extra disk space. Once the replacement is ready, use the plugin’s cleanup control to remove old versions.
 - **Save embedding API key** targets only the saved endpoint. When enabled, a failed connection test leaves the previous key in place. When disabled, the key is encrypted and saved without network access. Use the full settings save action if you changed the endpoint.
+
+- **Save reranker API key (plugin 3.4.1)**: Use **Save reranker settings** for initial setup or changes to the endpoint, model or switch. A blank key reuses credentials only for that endpoint. When enabled, only the reranker is validated with sample text. Failed validation keeps the old settings. Saving while disabled is offline. Embedding and cloud privacy edits are not submitted.
 
 ## Related files and scopes (plugin 3.3.0)
 
@@ -57,7 +59,7 @@ Reranking supports a generic API without vendor or model presets. The endpoint s
 
 ## Retrieval and long-document context
 
-Exact full-text matching and BM25 term scoring run in a background worker; vector recall is independent. Candidates are fused with RRF, with at most one bidirectional supplementation round: a semantic hit is located in its section by full-text search, and a full-text hit is supplemented with semantically related passages from its document. The system does not generate new queries or expand recursively. Optional reranking handles at most the first 40 candidates; if it fails, fused results are retained.
+Exact full-text matching and BM25 term scoring run in a background worker; vector recall is independent. Candidates are fused with RRF, with at most one bidirectional supplementation round: a semantic hit is located in its section by full-text search, and a full-text hit is supplemented with semantically related passages from its document. The system does not generate new queries or expand recursively. When enabled, hybrid and semantic searches send the query and up to 40 eligible candidates to the reranker, even if no vectors were available. Full-text-only, exact-only and membership-only requests skip it. Exact hits retain priority. Recent retrieval history shows the model used or a fallback warning; failures keep the original order.
 
 Structural analysis keeps the relationship between documents, sections, and retrieved chunks. The target body size is about 2,400 UTF-8 bytes, with up to about 512 bytes for headings and structural hints and about 240 bytes of default overlap. Table continuation chunks carry headers; code blocks retain language and continuity; list chunks carry parent-item context. If an API reports that the input is too long, chunks are made smaller and rebuilt rather than truncating the source. Byte budgets are not token counts.
 

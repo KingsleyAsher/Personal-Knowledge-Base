@@ -16,6 +16,8 @@ test('global knowledge settings mounts shared retrieval form and uses decimal hu
   })
   const ui=factory({react,e:element,api:async body=>{requests.push(body);if(body.op==='retrieval.save-key'){
     config.revision++;config.embedding.credentialRef='rotated';return {ok:true,keySaved:true,revision:config.revision}
+  }else if(body.op==='retrieval.save-rerank'){
+    config.revision++;config.rerank={...body.rerank,credentialRef:'ranking'};return {ok:true,saved:true,keySaved:true,revision:config.revision,rerank:config.rerank,note:'重排序 API Key 已加密保存。'}
   }return body.op==='preferences.get'?{ok:true,kbId:'current-library',version:'policy'}:{ok:true,config,progress:{state:requests.some(r=>r.op==='retrieval.pause')?'paused':'building'}}}})
   const render=(component,props)=>{index=0;return component(props)}
   render(ui.RetrievalSettings)
@@ -43,6 +45,20 @@ test('global knowledge settings mounts shared retrieval form and uses decimal hu
   assert(!keyButton().props.disabled);await keyButton().props.onClick()
   const save=requests.find(r=>r.op==='retrieval.save-key');assert.equal(save.embeddingApiKey,'test-only');assert.equal(save.config,undefined)
   assert(keyButton().props.disabled);assert(flatten(render(form.type,form.props)).includes('向量 API Key 已加密保存。'))
+  const nodes=()=>flatten(render(form.type,form.props))
+  const rankButton=()=>nodes().find(n=>n?.type==='button'&&n.children[0].startsWith('保存重排序'))
+  const rankInput=()=>nodes().filter(n=>n?.type==='input'&&n.props.type==='password')[1]
+  assert(rankButton().props.disabled)
+  input.props.onChange({target:{value:'unsaved-vector'}})
+  const address=nodes().find(n=>n?.type==='label'&&flatten(n).includes('完整 Rerank 接口地址'))
+  flatten(address).find(n=>n?.type==='input').props.onChange({target:{value:'https://example.invalid/rerank'}})
+  rankInput().props.onChange({target:{value:'  test-rank  '}})
+  assert(!rankButton().props.disabled);await rankButton().props.onClick()
+  const rankSave=requests.find(r=>r.op==='retrieval.save-rerank')
+  assert.equal(rankSave.rerankApiKey,'test-rank');assert.equal(rankSave.expectedRevision,1);assert.equal(rankSave.embeddingApiKey,undefined)
+  assert.equal(rankInput().props.value,'');assert(nodes().includes('重排序 API Key 已加密保存。'))
+  assert.equal(nodes().find(n=>n?.type==='input'&&n.props.type==='password').props.value,'unsaved-vector')
+  assert(rankButton().children.includes('保存重排序 API Key'));assert(rankButton().props.disabled)
   const pause=flatten(row).find(n=>n?.type==='button'&&n.children.includes('暂停'))
   await pause.props.onClick()
   assert(requests.some(r=>r.op==='retrieval.pause'))

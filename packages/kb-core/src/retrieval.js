@@ -5,7 +5,7 @@ import { performance } from 'node:perf_hooks'
 import { createRankingPool } from './retrieval-pool.js'
 import { atomicJson, readJson, locked, fail, safePath } from './workbench-state.js'
 import { createParseCredentials } from './parse-credentials.js'
-import { initialRetrievalConfig, validateConfig, createRetrievalAPI } from './retrieval-api.js'
+import { initialRetrievalConfig, validateConfig, endpoint, createRetrievalAPI } from './retrieval-api.js'
 import { hash, bytes, byteSlice, structureDocument, embeddingText, expandRange, evidenceRange, CHUNK_VERSION } from './retrieval-chunks.js'
 import { createByteCache } from './retrieval-cache.js'
 import { atomicJsonStream } from './storage-io.js'
@@ -182,15 +182,23 @@ export function createRetrieval({ stateDir, binding, loadDocuments, visible, ver
     if(!loaded.partial)for (const key of cache.keys()) if (!alive.has(key)) cache.delete(key)
     return { ...loaded, documents: out,documentMetrics:{loadDocumentsMs,chunkingMs:performance.now()-chunkStarted,chunkCacheHits,chunkCacheMisses,chunkCache:cache.stats()} }
   }
-  async function assertCurrent(b, configRevision, signal) {
+  async function assertCurrent(b, configRevision, signal, buildConfig) {
     if (signal?.aborted || stopped) throw fail('CANCELED','任务已暂停')
     const current = await binding(b.st.kbId)
     if (current.key !== b.key || current.retrievalShared!==b.retrievalShared || versionOf(current) !== versionOf(b)) throw fail('SETTINGS_CHANGED','知识库设置已改变')
-    if (configRevision != null && (await configuration(current)).revision !== configRevision) throw fail('SETTINGS_CHANGED','检索配置已改变')
+    if (configRevision != null) {
+      const latest=await configuration(current)
+      // A reranker-only change invalidates searches, not an in-flight embedding build.
+      if (latest.revision!==configRevision && !(buildConfig && latest.enabled===buildConfig.enabled &&
+          latest.allowPrivateCloud===buildConfig.allowPrivateCloud && JSON.stringify(latest.embedding)===JSON.stringify(buildConfig.embedding))) {
+        throw fail('SETTINGS_CHANGED','检索配置已改变')
+      }
+    }
     return current
   }
   async function checkpoint(b) { statusSnapshots.delete(b.key);await atomicJson(path.join(directory(b),'progress.json'),job); notify({ type:'retrieval', kbId:b.st.kbId, state:job.state }) }
   async function build(b, config, signal, depth=0, verifyContent=false) {
+    const checkBuild=()=>assertCurrent(b,config.revision,signal,config)
     job = { state:'scanning', startedAt:now(), completed:0, pending:0, failed:0, errors:[] }; await checkpoint(b)
     // Refresh file metadata, including ctime, while reusing verified unchanged source text.
     // Changed sources still get new content hashes; unchanged chunk vectors retain their keys.
@@ -212,7 +220,7 @@ export function createRetrieval({ stateDir, binding, loadDocuments, visible, ver
     const items = [...pending]
     for (let index = 0; index < items.length;) {
       await resources?.background(async () => {}, signal)
-      await assertCurrent(b,config.revision,signal)
+      await checkBuild()
       // Materialize API input only for the active batch, not for every pending
       // chunk in the library. The source and hashes remain unchanged.
       const batch = items.slice(index,index+config.embedding.batchSize).map(([h,{d,c}])=>[h,embeddingText(d.text,c)])
@@ -226,14 +234,14 @@ export function createRetrieval({ stateDir, binding, loadDocuments, visible, ver
           }
           if (['API_LIMIT','API_TEMPORARY','API_TIMEOUT','API_NETWORK'].includes(e.code) && attempt < 3 && !signal.aborted) {
             job.state='retrying'; job.retryAt=now()+(e.retryAfter || 1000*2**attempt); await checkpoint(b)
-            await new Promise(resolve => { const t=setTimeout(done,e.retryAfter || 1000*2**attempt); function done(){clearTimeout(t); signal.removeEventListener('abort',done); resolve()}; signal.addEventListener('abort',done,{once:true}) }); await assertCurrent(b,config.revision,signal); continue
+            await new Promise(resolve => { const t=setTimeout(done,e.retryAfter || 1000*2**attempt); function done(){clearTimeout(t); signal.removeEventListener('abort',done); resolve()}; signal.addEventListener('abort',done,{once:true}) }); await checkBuild(); continue
           }
           // An explicitly oversized request is split, never truncated. Ordinary
           // 400 errors remain errors, rather than silently altering source text.
           throw e
         }
       }
-      await assertCurrent(b,config.revision,signal)
+      await checkBuild()
       const dimension = vectors[0]?.length || manifest.dimension
       if (manifest.dimension && dimension !== manifest.dimension) throw fail('API_VECTOR','模型向量维度发生变化，请重建')
       const additions = [], checksums = {}, shards = new Map()
@@ -257,9 +265,9 @@ export function createRetrieval({ stateDir, binding, loadDocuments, visible, ver
           await fh.sync();shardSyncs++
         } finally { await fh.close() }
       }
-      await assertCurrent(b,config.revision,signal)
+      await checkBuild()
       const committed={...manifest,dimension,nextSlot:manifest.nextSlot+batch.length,checksums:{...manifest.checksums,...checksums},vectors:{...manifest.vectors,...Object.fromEntries(additions)}}
-      await atomicJsonStream(path.join(dir,'manifest.json'),committed, { beforePublish: () => assertCurrent(b,config.revision,signal) })
+      await atomicJsonStream(path.join(dir,'manifest.json'),committed, { beforePublish: () => checkBuild() })
       Object.assign(manifest,committed);rankingCatalog=null
       }
       if (resources) await resources.background(persistBatch, signal)
@@ -267,10 +275,10 @@ export function createRetrieval({ stateDir, binding, loadDocuments, visible, ver
       job.shardSyncs=(job.shardSyncs||0)+shardSyncs
       index+=batch.length; job.completed=index; job.pending=items.length-index; job.state='building'; await checkpoint(b)
     }
-    await assertCurrent(b,config.revision,signal)
+    await checkBuild()
     const publish = async () => {
-    await atomicJsonStream(path.join(dir,'catalog.json'),{ format:1, documents:eligible.map(d=>({path:d.path,revision:d.revision,sections:d.sections,chunks:d.chunks})) }, { beforePublish: () => assertCurrent(b,config.revision,signal) })
-    await atomicJsonStream(path.join(directory(b),'active.json'),{ key:modelKey(config.embedding), embedding:config.embedding, dimension:manifest.dimension,format:1,chunkVersion:CHUNK_VERSION, at:now() }, { beforePublish: () => assertCurrent(b,config.revision,signal) })
+    await atomicJsonStream(path.join(dir,'catalog.json'),{ format:1, documents:eligible.map(d=>({path:d.path,revision:d.revision,sections:d.sections,chunks:d.chunks})) }, { beforePublish: () => checkBuild() })
+    await atomicJsonStream(path.join(directory(b),'active.json'),{ key:modelKey(config.embedding), embedding:config.embedding, dimension:manifest.dimension,format:1,chunkVersion:CHUNK_VERSION, at:now() }, { beforePublish: () => checkBuild() })
     }
     if (resources) await resources.background(publish, signal)
     else await publish()
@@ -334,30 +342,38 @@ export function createRetrieval({ stateDir, binding, loadDocuments, visible, ver
   async function stageConfig(b,args) {
     const old=await configuration(b)
     if(args.expectedRevision!=null && args.expectedRevision!==old.revision) throw fail('CONFLICT','检索设置已改变，请刷新')
-    const keyOnly=args.op==='retrieval.save-key'
+    const keyOnly=args.op==='retrieval.save-key', rerankOnly=args.op==='retrieval.save-rerank'
     if(keyOnly){
       if(args.expectedRevision!==old.revision || args.endpoint!==old.embedding.endpoint || (args.profile && args.profile!==b.retrievalProfile)) throw fail('CONFLICT','向量配置已改变，请刷新后重新输入密钥')
       if(typeof args.embeddingApiKey!=='string'||!args.embeddingApiKey.trim()||args.embeddingApiKey.length>8192) throw fail('API_CONFIG','请填写有效的向量 API Key')
     }
     // Key rotation targets the committed endpoint only. Never apply other
     // form edits, implicitly enable cloud access or test the reranker here.
-    const config=keyOnly?structuredClone(old):validateConfig(args.config || old)
+    const config=keyOnly||rerankOnly?structuredClone(old):validateConfig(args.config || old)
+    if(rerankOnly){
+      if(args.expectedRevision!==old.revision || args.profile!==b.retrievalProfile) throw fail('CONFLICT','重排序配置已改变，请刷新后重试')
+      if(!args.rerank || typeof args.rerank.enabled!=='boolean' || typeof args.rerankApiKey!=='string' || args.rerankApiKey.length>8192) throw fail('API_CONFIG','重排序设置或密钥无效')
+      const {enabled,model,endpoint:address}=args.rerank
+      const target=endpoint(String(address??'').trim())
+      config.rerank=validateConfig({rerank:{enabled,model,endpoint:target,timeoutMs:old.rerank.timeoutMs}}).rerank
+    }
     // Never trust a stale form/profile reference after key rotation, or
     // carry a previously selected provider's key over to a new endpoint.
+    const types=keyOnly?['embedding']:rerankOnly?['rerank']:['embedding','rerank']
     if(!keyOnly){
       const saved=await readJson(providerFile(b),{})
-      for(const type of ['embedding','rerank']) {
+      for(const type of types) {
         config[type].credentialRef=(config[type].endpoint===old[type]?.endpoint
           ? old[type].credentialRef : saved[providerKey(type,config[type])]) || ''
       }
     }
     const temporary={}
-    for(const type of keyOnly?['embedding']:['embedding','rerank']) {
+    for(const type of types) {
       const value=String(args[type+'ApiKey']??'').trim()
       if(value){temporary[type]=value;config[type].credentialRef='temporary-'+type}
     }
     const testAPI=createRetrievalAPI({fetcher,credentials:{read:ref=>ref?.startsWith('temporary-')?{apiKey:temporary[ref.slice(10)]}:credentials.read(ref)}})
-    if(args.op!=='retrieval.import'&&(config.enabled || args.op==='retrieval.test')) {
+    if(!rerankOnly&&args.op!=='retrieval.import'&&(config.enabled || args.op==='retrieval.test')) {
       const [v]=await testAPI.embed(config.embedding,['Knowledge retrieval connection test.'],'query',{timeoutMs:6000})
       if(config.embedding.dimensions && config.embedding.dimensions!==v.length) throw fail('API_VECTOR','服务返回维度与配置不符')
       config.detectedDimension=v.length
@@ -374,12 +390,19 @@ export function createRetrieval({ stateDir, binding, loadDocuments, visible, ver
         if(!ref || (await credentials.read(ref)).apiKey!==temporary[type]) throw fail('CREDENTIAL_SAVE','无法确认密钥已加密保存，请重试')
         config[type].credentialRef=ref
       }
-      if(running?.key===b.key){running.controller.abort();await running.promise}
+      if(!rerankOnly&&running?.key===b.key){running.controller.abort();await running.promise}
       await locked(providerFile(b),async()=>{
         const saved=await readJson(providerFile(b),{})
-        for(const type of ['embedding','rerank'])if(config[type].credentialRef)saved[providerKey(type,config[type])]=config[type].credentialRef
+        for(const type of types)if(config[type].credentialRef)saved[providerKey(type,config[type])]=config[type].credentialRef
         await atomicJson(providerFile(b),saved)
       })
+      if(rerankOnly){
+        config.revision=old.revision+1
+        await atomicJson(configFile(b),config);statusSnapshots.clear()
+        const keySaved=!!temporary.rerank
+        const note=(keySaved?'重排序 API Key 已加密保存。':'重排序设置已保存。')+(config.rerank.enabled?'重排序已启用，连接测试通过。':'重排序未启用，未测试连接。')
+        return {saved:true,keySaved,revision:config.revision,rerank:config.rerank,note}
+      }
       const id=modelKey(config.embedding)
       const profiles=(old.profiles||[]).map(p=>p.embedding.endpoint===config.embedding.endpoint
         ? {...p,embedding:{...p.embedding,credentialRef:config.embedding.credentialRef}} : p)
@@ -697,7 +720,7 @@ export function createRetrieval({ stateDir, binding, loadDocuments, visible, ver
       await ensureStorage(b)
       if(args.op==='retrieval.trace')return {traces:traces.get(b.key)||[]}
       if(args.op==='retrieval.get')return status(b,args.lightweight===true)
-      if(['retrieval.save','retrieval.save-key','retrieval.test','retrieval.import'].includes(args.op))return stageConfig(b,args)
+      if(['retrieval.save','retrieval.save-key','retrieval.save-rerank','retrieval.test','retrieval.import'].includes(args.op))return stageConfig(b,args)
       if(args.op==='retrieval.pause'){if(running?.key===b.key){running.controller.abort();await running.promise}const paused={...await readJson(path.join(directory(b),'progress.json'),{}),state:'paused',code:undefined};await atomicJson(path.join(directory(b),'progress.json'),paused);return {paused:true}}
       if(args.op==='retrieval.resume'||args.op==='retrieval.retry') {await atomicJson(path.join(directory(b),'progress.json'),{state:'waiting'});return start(b,true)}
       if(args.op==='retrieval.rebuild') {

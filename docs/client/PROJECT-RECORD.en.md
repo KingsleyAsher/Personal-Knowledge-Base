@@ -2,9 +2,13 @@
 
 [English](PROJECT-RECORD.en.md) · [简体中文](PROJECT-RECORD.md)
 
-<!-- project-record-version: 3.4.0 -->
+<!-- project-record-version: 3.4.1 -->
 
-**Source versions: plugin 3.4.0 / client 2.0.3 · Updated 2026-12-25.**
+**Source versions: plugin 3.4.1 / client 2.0.3 · Updated 2026-12-26.**
+
+## 2026-12-26 · Plugin 3.4.1 and desktop source
+
+[Plugin 3.4.1](../releases/plugin-3.4.1.en.md) and the desktop source support saving reranker settings and keys independently of embeddings. The published 2.0.3 installer is unchanged.
 
 ## 2026-12-25 · Plugin 3.4.0 and desktop source
 

@@ -35,6 +35,7 @@ export function normalizeVector(vector, dimension) {
 }
 export function createRetrievalAPI({ credentials, fetcher = globalThis.fetch }) {
   async function post(config, body, { signal, timeoutMs = config.timeoutMs } = {}) {
+    const service = body.documents ? '重排序服务' : '向量服务'
     const key = (await credentials.read(config.credentialRef)).apiKey
     const controller = new AbortController(), abort = () => controller.abort()
     signal?.addEventListener('abort', abort, { once: true }); if (signal?.aborted) abort()
@@ -47,11 +48,11 @@ export function createRetrievalAPI({ credentials, fetcher = globalThis.fetch }) 
         // Upstream error bodies may echo submitted private data or credentials.
         let tooLong = response.status === 413
         if (response.status === 400) { const body = await response.text(); tooLong = /(?:context.{0,30}(?:exceed|length|limit)|(?:max|maximum).{0,30}tokens|input.{0,20}too long|超.{0,8}(?:长度|token))/i.test(body) }
-        const e = error(tooLong ? 'API_TOO_LONG' : code, '向量服务请求失败（HTTP ' + response.status + '）')
+        const e = error(tooLong ? 'API_TOO_LONG' : code, service + '请求失败（HTTP ' + response.status + '）')
         e.status = response.status; e.retryAfter = Math.min(300000, Math.max(1000, Number(response.headers.get('retry-after') || 5) * 1000)); throw e
       }
       return await response.json()
-    } catch (e) { if (e.code) throw e; throw error(controller.signal.aborted ? 'API_TIMEOUT' : 'API_NETWORK', controller.signal.aborted ? '向量服务超时或请求已取消' : '无法读取模型服务响应') }
+    } catch (e) { if (e.code) throw e; throw error(controller.signal.aborted ? 'API_TIMEOUT' : 'API_NETWORK', controller.signal.aborted ? service + '超时或请求已取消' : '无法读取模型服务响应') }
     finally { clearTimeout(timer); signal?.removeEventListener('abort', abort) }
   }
   return {
@@ -67,7 +68,7 @@ export function createRetrievalAPI({ credentials, fetcher = globalThis.fetch }) 
     },
     async rerank(config, query, documents, options = {}) {
       const result = await post(config, { model: config.model, query, documents, top_n: documents.length, return_documents: false }, options)
-      if (!Array.isArray(result.results)) throw error('API_RERANK', '重排序响应无效')
+      if (!Array.isArray(result.results) || !result.results.length) throw error('API_RERANK', '重排序响应无效')
       const seen = new Set()
       for (const r of result.results) {
         if (!Number.isInteger(r.index) || r.index < 0 || r.index >= documents.length || seen.has(r.index) || !Number.isFinite(r.relevance_score)) throw error('API_RERANK', '重排序索引或分数无效')
