@@ -41,7 +41,7 @@ test('inbox shared source, policy and DSH conversation bridge',async()=>{
    const invalid={name:'kb_inbox',input:{action:'complete',path:source,entryPath:'20-知识笔记/阅读方法.md'}}, requestId=randomUUID();
    await assert.rejects(hcall('host.tool',invalid,{requestId}),{code:'BAD_REQUEST'});
    await assert.rejects(hcall('host.tool',invalid,{requestId}),{code:'BAD_REQUEST'});
-   const entry=await hcall('host.tool',{name:'kb_record',input:{action:'create',kind:'知识',title:'虚构归档结果',body:'从虚构原件整理。',source}});assert(entry.ok);assert(entry.path.startsWith('排除索引分区/'));await hcall('host.tool',{name:'kb_inbox',input:{action:'complete',path:source,entryPath:entry.path}});assert(!(await list()).items.some(f=>f.path===source));assert(!(await hcall('host.tool',{name:'kb_inbox',input:{action:'list'}})).items.some(f=>f.path===source));
+   const entry=await hcall('host.tool',{name:'kb_record',input:{action:'create',kind:'知识',title:'虚构归档结果',content:'从虚构原件整理。',source}});assert(entry.ok,entry.reason);assert(entry.path.startsWith('排除索引分区/'));await hcall('host.tool',{name:'kb_inbox',input:{action:'complete',path:source,entryPath:entry.path}});assert(!(await list()).items.some(f=>f.path===source));assert(!(await hcall('host.tool',{name:'kb_inbox',input:{action:'list'}})).items.some(f=>f.path===source));
   });
   await check('an index drop keeps the old index and recovery queue while inbox completion commits',async()=>{
    const source='90-收件箱/原件归档/已归档.txt', entryPath='20-知识笔记/回归测试归档.md';

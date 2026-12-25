@@ -4,6 +4,7 @@ import {readFile,mkdir,mkdtemp,writeFile} from 'node:fs/promises'
 import path from 'node:path'
 import vm from 'node:vm'
 import {createToolRouter,normalizeToolResult} from '../packages/kb-service/tool-router.js'
+import {toolWrites} from '../packages/kb-service/operations.js'
 import {createCore} from '../packages/kb-core/index.js'
 import {connectRuntime} from '../packages/kb-service/runtime.js'
 
@@ -36,10 +37,13 @@ test('registered shared Host tool retains action on disconnect, unverified calle
   const checkDefinition=definitions.find(d=>d.name==='kb_check')
   const context={definitions:[definition,checkDefinition],normalizeToolResult,tools:{register:value=>registered.set(value.name,value)},ctx:{effect:fn=>fn()},
     desktopLinks:{clientForAgent:()=>target},routing:{run:(_client,run)=>run()},primaryClient:client,client,randomUUID:()=> 'request-fixture',
-    trusted:()=>verified,knowledge:()=>false,get connected(){return connected}}
+    trusted:()=>verified,knowledge:()=>false,toolWrites,isReadOnlyKnowledgeAgent:agent=>agent===readOnly,get connected(){return connected}}
+  const readOnly = {}
   vm.runInNewContext(loop,context)
   const tool=registered.get('kb_flow'),check=registered.get('kb_check')
   validate(await tool.execute({action:'list'},{}),'list')
+  validate(await tool.execute({action:'list'},{agent:readOnly}),'list')
+  await assert.rejects(tool.execute({action:'run'},{agent:readOnly}),/只读委派不得写入知识库/)
   target=null;validate(await tool.execute({action:'list'},{}),'list');assert.equal((await tool.execute({action:'list'},{})).reason,'HOST_UNAVAILABLE')
   target=undefined;verified=false;validate(await tool.execute({action:'get'},{}),'get');assert.equal((await tool.execute({action:'get'},{})).reason,'CALLER_UNVERIFIED')
   verified=true;connected=false;validate(await tool.execute({action:'runs'},{}),'runs')
