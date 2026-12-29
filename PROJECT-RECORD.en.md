@@ -2,15 +2,16 @@
 
 [English](PROJECT-RECORD.en.md) · [简体中文](PROJECT-RECORD.md)
 
-<!-- project-record-version: 3.4.1 -->
+<!-- project-record-version: 3.4.2 -->
 
-**Plugin 3.4.1 · Desktop client 2.0.3 · 2026-12-26.**
+**Plugin 3.4.2 · Desktop client 2.0.3 · 2026-12-29.**
 
-## 2026-12-29 · Source compatibility · DeepSeek Harness 0.4.0-rc.1
+## 2026-12-29 · Plugin 3.4.2 · DeepSeek Harness 0.4.0-rc.1 compatibility
 
-- The plugin source declares compatibility with DeepSeek Harness `0.4.0-alpha.1` through `0.4.x` prereleases, including `0.4.0-rc.1`, alongside `0.1.1` through `0.3.x`: `engines.dsh` becomes `>=0.1.1-0 <0.4.0-0 || >=0.4.0-alpha.1 <0.5.0-0`, retaining `0.4.0-alpha.1` and `0.3.0-rc.5` support.
+- Supports DeepSeek Harness `0.4.0-rc.1` and later `0.4.x` while retaining `0.4.0-alpha.1` and `0.3.0-rc.5` support: `engines.dsh` is declared as `>=0.1.1-0 <0.4.0-0 || >=0.4.0-alpha.1 <0.5.0-0`.
 - Per-agent approval and question listeners now pass the Cordis `EventOptions` object `{ prepend: true }` instead of the removed boolean third argument, keeping them registered ahead of host listeners.
-- This entry records a source-repository compatibility change. Published plugin `3.4.1` packages, the npm package, update manifests and desktop client `2.0.3` are unchanged; installing this adaptation requires a new plugin release.
+- On DSH `0.4.0-rc.1`, published `3.4.1` is rejected by the `engines.dsh` compatibility check; remove the old plugin and install `3.4.2` once manually, preserving libraries, configuration, credentials and parsing state.
+- The plugin 3.4.2 TGZ, digest, release manifest and npm package `@kingsleyasher/dsh-knowledge-base@3.4.2` all come from the same source; desktop client `2.0.3` is unchanged and does not need reinstalling.
 
 ## 2026-12-26 · Plugin 3.4.1 · Save the reranker key independently
 

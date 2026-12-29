@@ -1,6 +1,6 @@
-> **[Plugin 3.4.1](docs/releases/plugin-3.4.1.en.md)** lets you save the reranker key independently and see which model ran or why retrieval fell back. As before, regular DSH chats can search and save notes without a dedicated preset. Profiles are retrieved on demand, never preloaded. **If private display is already on, ordinary searches can now send matching private excerpts to the current model.**
+> **[Plugin 3.4.2](docs/releases/plugin-3.4.2.en.md)** supports DeepSeek Harness 0.4.0-rc.1 and later 0.4.x while retaining 0.4.0-alpha.1 and 0.3.x compatibility, keeping per-agent approval and question listeners ahead of host listeners through Cordis EventOptions. As before, regular DSH chats can search and save notes without a dedicated preset; profiles are retrieved on demand, never preloaded. **If private display is already on, ordinary searches can send matching private excerpts to the current model.**
 
-> Release / 当前发布：plugin **3.4.1**, client **2.0.3**. [Release notes](docs/releases/plugin-3.4.1.en.md).
+> Release / 当前发布：plugin **3.4.2**, client **2.0.3**. [Release notes](docs/releases/plugin-3.4.2.en.md).
 
 # Unified installation and usage
 
@@ -17,7 +17,7 @@ Choose the client for a standalone file workspace, or the plugin for tools and m
 | Develop or package either product | [Development](DEVELOPMENT.en.md) |
 | Understand library sharing and offline limits | [Architecture](ARCHITECTURE.en.md) |
 
-The published versions are client 2.0.3 and plugin 3.4.1. The client installer is unchanged. Product manifests identify the matching GitHub Release assets. Client update checks and verified downloads are available; automatic in-place installation and activation remain unfinished. Removing a library registration does not delete its original files; application uninstall and document deletion are different operations.
+The published versions are client 2.0.3 and plugin 3.4.2. The client installer is unchanged. Product manifests identify the matching GitHub Release assets. Client update checks and verified downloads are available; automatic in-place installation and activation remain unfinished. Removing a library registration does not delete its original files; application uninstall and document deletion are different operations.
 
 ## Plugin usage and historical instructions
 
@@ -200,4 +200,3 @@ Restore the stable feed for direct updates from normal 2.4.3 installations. Iden
 The new client shows recovery help only after an installation or handoff error. A 2.4.3 pnpm failure before new code loads retains the old error UI; its existing release-notes link leads to recovery instructions. Do not claim the new popup exists in that old client. The recovery bundle can reconstruct damaged 2.4.3 code from the pinned public archive, preserving residual files and profile metadata before a transactional upgrade.
 
 Windows evidence uses the actual public 2.4.3 archive, a live service and real pnpm. Initial legacy installation still runs through the old Host installer and cannot retroactively acquire transaction protection. Recovery is the fallback on failure. No live user profile installation or complete Electron UI automation is claimed; other legacy versions are outside this targeted verification.
-

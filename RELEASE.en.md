@@ -1,8 +1,9 @@
-## 2026-12-29 · Plugin source · DeepSeek Harness 0.4.0-rc.1 compatibility (unreleased)
+## 2026-12-29 · Plugin 3.4.2 · DeepSeek Harness 0.4.0-rc.1 compatibility
 
-- The plugin source supports DeepSeek Harness `0.4.0-alpha.1` through `0.4.x` (including `0.4.0-rc.1`) alongside `0.1.1` through `0.3.x`; `engines.dsh` becomes `>=0.1.1-0 <0.4.0-0 || >=0.4.0-alpha.1 <0.5.0-0`.
+- Supports DeepSeek Harness `0.4.0-rc.1` and later `0.4.x` while retaining `0.4.0-alpha.1` and `0.3.0-rc.5` support: `engines.dsh` is declared as `>=0.1.1-0 <0.4.0-0 || >=0.4.0-alpha.1 <0.5.0-0`.
 - Per-agent approval and question listeners now pass the Cordis `EventOptions` object `{ prepend: true }` instead of the removed boolean third argument, keeping them registered ahead of host listeners.
-- This entry tracks the unreleased source adaptation. Published plugin `3.4.1` artifacts and desktop client `2.0.3` are unchanged; installing it requires a new plugin release.
+- On DSH `0.4.0-rc.1`, published `3.4.1` is rejected by the `engines.dsh` compatibility check; remove the old plugin and install `3.4.2` once manually, preserving libraries, configuration, credentials and parsing state.
+- Desktop client `2.0.3` is unchanged and does not need reinstalling.
 
 ## 2026-12-26 · Plugin 3.4.1 · Save the reranker key independently
 

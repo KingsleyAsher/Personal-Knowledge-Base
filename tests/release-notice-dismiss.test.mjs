@@ -151,6 +151,13 @@ test('3.4.1 is quiet for patch upgrades and included in skipped release summarie
   assert.ok(notice.releases.some(r=>r.version==='3.4.1'&&r.items.join(' ').includes('重排序')))
 })
 
+test('3.4.2 is quiet for patch upgrades and included in skipped release summaries', () => {
+  const p=api()
+  assert.equal(p.loadReleaseNotices(storage('3.4.1'),'3.4.2'),null)
+  const notice=p.loadReleaseNotices(storage('3.3.0'),'3.4.2')
+  assert.ok(notice.releases.some(r=>r.version==='3.4.2'&&r.items.join(' ').includes('0.4.0-rc.1')))
+})
+
 test('3.3.0 upgrades display the 3.4.0 privacy and profile changes until dismissed', () => {
   const store = storage('3.3.0')
   const p = api(), notice = p.loadReleaseNotices(storage('3.3.0'), '3.4.0')
@@ -162,7 +169,7 @@ test('3.3.0 upgrades display the 3.4.0 privacy and profile changes until dismiss
   assert.equal(currentReleaseVersion, JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8')).version)
   const view = mount(store)
   assert.ok(find(view.output, node => node.props.role === 'dialog'))
-  assert.match(find(view.output, node => node.props.id === 'kb-release-intro').children[0], /3\.3\.0.*3\.4\.1/)
+  assert.match(find(view.output, node => node.props.id === 'kb-release-intro').children[0], /3\.3\.0.*3\.4\.2/)
   assert.ok(find(view.output, node => node.tag === 'li' && node.children[0].includes('展示隐私内容')))
   find(view.output, node => node.tag === 'button').props.onClick()
   view.flush()

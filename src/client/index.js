@@ -4763,11 +4763,15 @@ body:not([data-ds-dark-theme]) .kbm option{background:#fff;color:#0f1115}
     }
     // END GENERATED TODO LIFECYCLE UI
 
-    const RELEASE_VERSION = '3.4.1'
+    const RELEASE_VERSION = '3.4.2'
     const RELEASE_NOTICE_STATE_KEY = 'dsh-kb-release-state'
     // Keep shipped releases for summaries of versions skipped during this upgrade.
     // Patch-only installs stay quiet unless an entry opts into force; unread older notes do not widen the range.
     const RELEASE_NOTICES = [
+      {version:'3.4.2',items:[
+        '适配 DeepSeek Harness 0.4.0-rc.1 与 0.4.x，同时保留 0.4.0-alpha.1 与 0.3.x 支持；宿主版本检查放行 0.4.0-rc.1。',
+        '子代理的审批与提问监听器改用 Cordis EventOptions 前置注册，保持与宿主交互顺序一致。',
+      ]},
       {version:'3.4.1',items:[
         '重排序接口、模型和密钥可独立保存，无需重新提交向量设置。启用时只验证重排序接口，失败保留原配置。',
         '最近检索流程会显示重排序模型或回退提示。重排序返回空结果时保留原排序。',

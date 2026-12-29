@@ -2,9 +2,13 @@
 
 [English](PROJECT-RECORD.en.md) · [简体中文](PROJECT-RECORD.md)
 
-<!-- project-record-version: 3.4.1 -->
+<!-- project-record-version: 3.4.2 -->
 
-**Source versions: plugin 3.4.1 / client 2.0.3 · Updated 2026-12-26.**
+**Source versions: plugin 3.4.2 / client 2.0.3 · Updated 2026-12-29.**
+
+## 2026-12-29 · Plugin 3.4.2 and desktop source
+
+[Plugin 3.4.2](../releases/plugin-3.4.2.en.md) supports DeepSeek Harness 0.4.0-rc.1 and later 0.4.x while retaining 0.4.0-alpha.1 and 0.3.0-rc.5 compatibility. The published 2.0.3 installer is unchanged.
 
 ## 2026-12-26 · Plugin 3.4.1 and desktop source
 
@@ -238,4 +242,3 @@ Plugin 2.4.2 enables stable update checking/preparation in shared-service Hosts,
 Evidence includes feedback tests, live deployment Issues #46/#47 with duplicate receipts, isolated two distinct volumes trash/restore checks, the service file lifecycle, Windows package-directory renaming while a copied helper remains alive, and reopening synthetic 2.4.1 state. Offline installer package-manager calls are mocked. These checks do not establish live-model quality, real-library load performance, full Office fidelity or availability on every network.
 
 The products retain independent versions, manifests and digests. Client update checks and verified downloads work; automatic in-place installation/activation remain unfinished. Mirror attachments become available after successful synchronization and verification.
-

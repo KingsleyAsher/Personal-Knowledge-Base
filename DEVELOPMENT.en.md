@@ -2,7 +2,7 @@
 
 [中文](DEVELOPMENT.md) · English
 
-Start at the repository root. Follow the [client build guide](docs/client/DEVELOPMENT.en.md) for dependencies, production build, isolated checks and installer commands. Current versions are plugin 3.4.1 and client 2.0.3; the public stable feeds match the published source. The current source also contains an unreleased DeepSeek Harness 0.4.0-rc.1 adaptation (`engines.dsh` now covers `0.4.x`); published manifests and packages remain plugin 3.4.1, so the source must be repackaged before release.
+Start at the repository root. Follow the [client build guide](docs/client/DEVELOPMENT.en.md) for dependencies, production build, isolated checks and installer commands. Current versions are plugin 3.4.2 and client 2.0.3; the public stable feeds match the source.
 
 Edit shared logic in packages and inspect both consumers. Do not duplicate it in another repository. After plugin UI changes, run tools/sync-workbench-client.py; refresh loaded-file inventory with tools/sync-workbench-build.py. Client build regenerates desktop management views.
 
