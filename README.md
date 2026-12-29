@@ -10,6 +10,8 @@
 
 > **Published plugin 3.4.1** uses the unified npm package name `@kingsleyasher/dsh-knowledge-base`, supports DeepSeek Harness 0.4.0-alpha.1 and 0.3.0-rc.5, and checks for updates every 2 hours. On DSH 0.3, 3.1.8 and 3.1.9 auto-migrate through the legacy-name 3.1.10 bridge to 3.4.1; 3.1.9 on DSH 0.4 also migrates automatically. 3.1.8 on DSH 0.4 still needs one manual 3.4.1 install. Desktop client 2.0.3 is available as an unsigned installer.
 
+> **Unreleased source compatibility (2026-12-29):** the repository source also supports DeepSeek Harness `0.4.0-rc.1` / `0.4.x` while retaining `0.4.0-alpha.1` and `0.3.x`. Published plugin 3.4.1 artifacts and the npm package are unchanged; a new plugin release is required to install this adaptation.
+
 > **DeepSeek Harness 0.4 users:** DSH 0.4 rejects 3.1.8 at its compatibility check, so it cannot auto-update and needs the old plugin removed plus one manual 3.4.1 install; 3.1.9 loads and automatically migrates through the legacy-name 3.1.10 bridge to the new package name 3.4.1. On DSH 0.3, 3.1.8 also migrates automatically through the bridge. Libraries and configuration are preserved. See the [DeepSeek Harness 0.4 upgrade guide](docs/DSH-0.4-UPGRADE.en.md).
 
 > **Automatic-update fix (3.2.2):** download and preparation now run as a Host background job that the UI polls, preferring the npmmirror/npm package mirror and digest-addressed parts. Older updaters in 3.2.0/3.2.1 do not include this fix; if they report “Failed to fetch / 自动更新未完成”, reopen the UI or click “Install new version” again to reuse the verified cache, or install 3.4.1 manually.

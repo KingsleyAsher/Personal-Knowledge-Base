@@ -1,3 +1,9 @@
+## 2026-12-29 · Plugin source · DeepSeek Harness 0.4.0-rc.1 compatibility (unreleased)
+
+- The plugin source supports DeepSeek Harness `0.4.0-alpha.1` through `0.4.x` (including `0.4.0-rc.1`) alongside `0.1.1` through `0.3.x`; `engines.dsh` becomes `>=0.1.1-0 <0.4.0-0 || >=0.4.0-alpha.1 <0.5.0-0`.
+- Per-agent approval and question listeners now pass the Cordis `EventOptions` object `{ prepend: true }` instead of the removed boolean third argument, keeping them registered ahead of host listeners.
+- This entry tracks the unreleased source adaptation. Published plugin `3.4.1` artifacts and desktop client `2.0.3` are unchanged; installing it requires a new plugin release.
+
 ## 2026-12-26 · Plugin 3.4.1 · Save the reranker key independently
 
 - Under hybrid retrieval settings, use **Save reranker settings** to configure the endpoint, model and switch. Use **Save reranker API key** to rotate just the key. Neither action submits embedding edits or restarts indexing.

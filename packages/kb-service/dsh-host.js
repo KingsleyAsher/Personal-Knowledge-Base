@@ -65,7 +65,7 @@ export function createDshHostPort({ctx,workspace,libraryRoot,send,ownsSession=()
  if(ctx.on){disposers.push(ctx.on('approval/request',(req,next)=>interaction('approval',req,next)));disposers.push(ctx.on('user-questions/request',(req,next)=>interaction('questions',req,next)));}
 
  const boundAgents=new WeakSet();
- async function bindAgent(sessionId){const {agent,error}=await assertReady().resolveAgent(sessionId);if(error)throw error;if(!boundAgents.has(agent)){boundAgents.add(agent);disposers.push(agent.ctx.on('approval/request',(req,next)=>interaction('approval',req,next),true));disposers.push(agent.ctx.on('user-questions/request',(req,next)=>interaction('questions',req,next),true));}return agent;}
+ async function bindAgent(sessionId){const {agent,error}=await assertReady().resolveAgent(sessionId);if(error)throw error;if(!boundAgents.has(agent)){boundAgents.add(agent);disposers.push(agent.ctx.on('approval/request',(req,next)=>interaction('approval',req,next),{prepend:true}));disposers.push(agent.ctx.on('user-questions/request',(req,next)=>interaction('questions',req,next),{prepend:true}));}return agent;}
  async function follow(sessionId){
   await bindAgent(sessionId);
   if(follows.has(sessionId))return {following:true};if(follows.size>=8){const [id,c]=follows.entries().next().value;c.abort();follows.delete(id);}

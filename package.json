@@ -9,7 +9,7 @@
   "icon": "./src/client/capture-icon.svg",
   "type": "module",
   "engines": {
-    "dsh": ">=0.1.1-0 <0.4.0-0 || 0.4.0-alpha.1"
+    "dsh": ">=0.1.1-0 <0.4.0-0 || >=0.4.0-alpha.1 <0.5.0-0"
   },
   "main": "./src/host/index.js",
   "exports": {

@@ -4,6 +4,8 @@
 
 Applies to: DeepSeek Harness `0.4.0-alpha.1`; knowledge-base plugin `3.1.8`, `3.1.9`, `3.2.0`, `3.3.0`, and `3.4.1`. Desktop client `2.0.3` does not need reinstalling.
 
+> **0.4.0-rc.1 source adaptation (unreleased):** the repository source extends `engines.dsh` to `>=0.1.1-0 <0.4.0-0 || >=0.4.0-alpha.1 <0.5.0-0`, supporting `0.4.0-rc.1` and later `0.4.x`; published plugin `3.4.1` packages and the npm package still declare only `0.4.0-alpha.1` and `0.3.x`. Installing on `0.4.0-rc.1` requires a new plugin release that includes this adaptation; do not edit published packages or disable the host compatibility check.
+
 > **Upgrading from 3.3.0?** Check private display before upgrading: if enabled, regular chats can retrieve private excerpts. If the old knowledge preset was your default, select a working host preset and open a new conversation. [Details](releases/plugin-3.4.1.en.md).
 
 > **Affected-version notice:** On DeepSeek Harness 0.4.0-alpha.1, plugin `3.1.8` is rejected by the compatibility check before loading, so its built-in updater cannot run; remove the old plugin and install `3.4.1` once manually. Plugin `3.1.9` on DSH 0.4 or 0.3 and `3.1.8` on DSH 0.3 load and auto-update through the legacy-name `3.1.10` bridge, then automatically migrate to the new package name `@kingsleyasher/dsh-knowledge-base` at `3.4.1`. Libraries, configuration, credentials, and parsing state are preserved. If `3.2.0`/`3.2.1` reports “Failed to fetch / 自动更新未完成” during automatic update, reopen the UI or click “Install new version” again to retry from the verified cache, or install `3.4.1` manually; from `3.2.2` update preparation runs as a background job and prefers the npm package mirror and digest-addressed parts.
@@ -24,6 +26,7 @@ Applies to: DeepSeek Harness `0.4.0-alpha.1`; knowledge-base plugin `3.1.8`, `3.
 | `0.4.0-alpha.1` | `3.1.9` | **Loads and bridges automatically.** The built-in updater obtains the `3.1.10` bridge from the legacy-name feed, then automatically migrates to `@kingsleyasher/dsh-knowledge-base` `3.4.1`. |
 | `0.4.0-alpha.1` | `3.2.0`–`3.3.0` | **Compatible.** Auto-updates to `3.4.1` from the new-name feed; install `3.4.1` manually if the check fails. |
 | `0.4.0-alpha.1` | `3.4.1` or later | **Recommended.** Works with `0.4.0-alpha.1` and `0.3.0-rc.5`; uses the npm package name `@kingsleyasher/dsh-knowledge-base` and checks for updates every 2 hours. |
+| `0.4.0-rc.1` | `3.4.1` (published) / current source | **Published 3.4.1 is incompatible; current source is adapted (unreleased).** Published 3.4.1 declares only `0.4.0-alpha.1` in `engines.dsh`; current source extends it to `0.4.x` and can be installed after a new plugin release. |
 | `0.3.0-rc.5`, `0.3.0-rc.4` | `3.1.8` / `3.1.9` | Load and automatically migrate through the `3.1.10` bridge to `3.4.1`. |
 | `0.3.0-rc.5`, `0.3.0-rc.4` | `3.4.1` or later | Compatible. |
 
@@ -75,7 +78,7 @@ Choose one path:
 The old plugin was usually not removed, DSH was not fully restarted, or the old package name remains in the plugin list. Fully exit DSH, remove the old plugin, install 3.4.1, and reopen.
 
 **The host reports incompatibility after installation.**
-Confirm DSH is `0.4.0-alpha.1` and the plugin is `3.4.1` or later. `3.1.8` does not support 0.4; do not bypass host compatibility checks by editing version numbers or disabling validation.
+Confirm DSH is `0.4.0-alpha.1`, or `0.4.0-rc.1` after a new plugin release containing this source adaptation, and the plugin is `3.4.1` or later. `3.1.8` does not support 0.4; do not bypass host compatibility checks by editing version numbers or disabling validation.
 
 **Why did an older version not update straight to 3.4.1?**
 `3.1.8` + DSH 0.4 is rejected by `engines.dsh` before loading, so its built-in updater never runs. `3.1.9` and `3.1.8` on DSH 0.3 first auto-update to the legacy-name `3.1.10` bridge, which then automatically migrates to the new package name `3.4.1`. If update sources are unreachable or the version check has not run, check for updates manually or follow the manual `3.4.1` steps above.

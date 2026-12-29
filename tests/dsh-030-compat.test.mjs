@@ -101,7 +101,7 @@ test('plugin manifest declares its DSH compatibility range', async () => {
   assert.equal(pkg.name, '@kingsleyasher/dsh-knowledge-base')
   assert.equal(pkg.version, '3.4.1')
   assert.equal((await import('../src/host/kbcore.js')).VERSION, pkg.version)
-  assert.equal(pkg.engines?.dsh, '>=0.1.1-0 <0.4.0-0 || 0.4.0-alpha.1')
+  assert.equal(pkg.engines?.dsh, '>=0.1.1-0 <0.4.0-0 || >=0.4.0-alpha.1 <0.5.0-0')
 })
 
 test('DSH 0.4 host request admission injects the colon-form connection authentication service', async () => {
@@ -154,6 +154,40 @@ test('DSH 0.4 history pagination falls back from the removed sessionController.p
   assert.equal(frame.cursor, 6)
   assert.equal(frame.records[0].event.seq, 4)
   assert.equal(frame.hasMore, true)
+})
+
+test('DSH 0.4.0-rc.1 per-agent approval listeners pass Cordis EventOptions instead of a boolean', async () => {
+  const options = []
+  const agent = {
+    id: 'session-1',
+    session: { seq: 1, header: {} },
+    ctx: { on(name, _listener, config) { options.push([name, config]); return () => {} } },
+    followup() {},
+    whenIdle: async () => {},
+  }
+  const services = {
+    sessionController: {
+      create() {}, prompt() {},
+      async resolveAgent() { return { agent } },
+      async *follow() { throw Object.assign(new Error('synthetic stop'), { code: 'FORBIDDEN' }) },
+    },
+    agents: { get: id => id === agent.id ? agent : undefined },
+    workspaceRegistry: { list: () => [{ id: 'workspace-1', sessionIds: ['session-1'] }], archivedSessionIds: [] },
+  }
+  const ctx = { get: name => services[name] }
+  const warn = console.warn
+  console.warn = () => {}
+  const port = createDshHostPort({ ctx, workspace: { workspaceId: 'workspace-1' }, libraryRoot: 'synthetic-root', send: async () => {} })
+  try {
+    await port.handle('dsh.follow', { sessionId: 'session-1' })
+    assert.deepEqual(options, [
+      ['approval/request', { prepend: true }],
+      ['user-questions/request', { prepend: true }],
+    ])
+  } finally {
+    console.warn = warn
+    port.dispose()
+  }
 })
 
 test('DSH 0.4 flow workspaces resolve their directory from the default environment', async () => {
