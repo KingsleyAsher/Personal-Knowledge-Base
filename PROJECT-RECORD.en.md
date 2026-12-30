@@ -12,6 +12,38 @@
 - Per-agent approval and question listeners now pass the Cordis `EventOptions` object `{ prepend: true }` instead of the removed boolean third argument, keeping them registered ahead of host listeners.
 - On DSH `0.4.0-rc.1`, published `3.4.1` is rejected by the `engines.dsh` compatibility check; remove the old plugin and install `3.4.2` once manually, preserving libraries, configuration, credentials and parsing state.
 - The plugin 3.4.2 TGZ, digest, release manifest and npm package `@kingsleyasher/dsh-knowledge-base@3.4.2` all come from the same source; desktop client `2.0.3` is unchanged and does not need reinstalling.
+See the [plugin 3.4.2 release notes](docs/releases/plugin-3.4.2.en.md).
+
+### Chat and search
+
+Regular DSH chats can search and save notes without a dedicated preset. Profiles are retrieved on demand, never preloaded. **If private display is already on, ordinary searches can send matching private excerpts to the current model.**
+
+Try `学科:数学 标签:讲义` to list matching files, or add a keyword to search within the list. [Search guide](RETRIEVAL.en.md).
+
+### Upgrade paths and recovery
+
+The plugin checks for updates every two hours. The unsigned desktop client 2.0.3 installer requires an empty installation directory.
+
+| Affected version | Status | Action |
+|---|---|---|
+| Plugin **3.1.8** + DeepSeek Harness **0.4.0-alpha.1** | `engines.dsh` excludes 0.4; DSH rejects the plugin before loading and its built-in updater cannot run | Remove the old plugin and install 3.4.2 once manually |
+| Plugin **3.4.1** and earlier + DeepSeek Harness **0.4.0-rc.1** | `engines.dsh` does not admit 0.4.0-rc.1; DSH rejects the plugin before loading | Remove the old plugin and install 3.4.2 once manually |
+| Plugin **3.1.9** + DeepSeek Harness **0.4.0-alpha.1** (or 0.3.x) | Loads; the legacy-name feed serves the 3.1.10 bridge, which then migrates to the new package name 3.4.2 | Stay online and wait for the automatic update or recheck for updates; if that fails, remove the old plugin and install 3.4.2 manually |
+| Plugin **3.1.8** + DeepSeek Harness **0.3.x** | Loads; also migrates automatically through the legacy-name 3.1.10 bridge to the new package name 3.4.2 | Stay online and wait for the automatic update or recheck for updates; if that fails, remove the old plugin and install 3.4.2 manually |
+
+The legacy-name bridge `3.1.10` is distributed by the update feed; after starting, it automatically migrates again to `@kingsleyasher/dsh-knowledge-base@3.4.2`. Library files, profile configuration, credentials and parsing state are preserved. Indexes are checked on first open and repaired or rebuilt as needed.
+
+Detailed steps: [DeepSeek Harness 0.4 upgrade guide](docs/DSH-0.4-UPGRADE.en.md) · [3.1.8 notes](docs/releases/plugin-3.1.8.en.md) · [3.1.9 notes](docs/releases/plugin-3.1.9.en.md)
+
+- **Prompt service exit (3.2.3):** after DSH exits or restarts for an update, the knowledge-base shared service now exits on its own within about 1 second when the host disconnects or the client closes normally, instead of lingering for about 30 seconds as a `DeepSeek Harness.exe` process and making the update installer report that the app is still open. The update that installs 3.2.3 is still finished by the older service; it no longer happens afterwards.
+
+- **Automatic-update fix (3.2.2):** download and preparation now run as a Host background job that the UI polls, preferring the npmmirror/npm package mirror and digest-addressed parts. Older updaters in 3.2.0/3.2.1 do not include this fix. If they report “Failed to fetch / 自动更新未完成”, reopen the UI or click “Install new version” again to reuse the verified cache, or install 3.4.2 manually.
+
+- **Update recovery patch:** fixes abandoned prepared receipts. An already blocked older updater needs the [one-time safe recovery](docs/UPDATE-RECOVERY.en.md) before a normal update.
+
+- **2.4.6 updater limitation:** a pristine installation stuck on a pending receipt cannot self-repair from the feed alone. The [general recovery entry](docs/LEGACY-246-BOOTSTRAP.md) is a one-time external migration, not a zero-intervention update.
+
+- **2.4.3 can update directly.** Use [manual recovery instructions](docs/UPDATE-RECOVERY.en.md) only after an upgrade error. No preliminary transition package is required for the normal path.
 
 ## 2026-12-26 · Plugin 3.4.1 · Save the reranker key independently
 
