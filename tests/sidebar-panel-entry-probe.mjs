@@ -12,6 +12,8 @@ import vm from 'node:vm'
 
 const source = readFileSync(new URL('../src/client/index.js', import.meta.url), 'utf8')
 const applyStart = source.indexOf('    function apply(ctx)')
+const flowContextSource = source.slice(source.indexOf('    let flowClientContext'), source.indexOf('    async function launchFlowConversation'))
+const bundleHelpSource = source.slice(source.indexOf('    function archiveMigrationLabel('), source.indexOf('    function BuildBadge('))
 const applySource = source.slice(applyStart, source.indexOf("    exports.name = 'kb-core'"))
 const iconStart = source.indexOf('    function KnowledgePanelIcon')
 const iconSource = source.slice(iconStart, source.indexOf('\n    // ── ', iconStart))
@@ -31,13 +33,13 @@ const context = {
   document: { hidden: false, addEventListener() {}, removeEventListener() {}, documentElement: { getAttribute() { return null }, setAttribute() {} } },
   createWorkbenchUI: () => ({ dispose() {}, registerReferences() {} }),
   react: {}, ReferenceChip: undefined, e, callApi() {}, Overview() {}, Flows() {}, ParseSection() {}, BuildBadge() {},
-  reactDom: {}, RELEASE_VERSION: 'test', PROJECT_RECORD_URL: 'https://example.invalid/project-record',
+  reactDom: {}, KNOWLEDGE_UI_THEME: '', RELEASE_VERSION: 'test', PROJECT_RECORD_URL: 'https://example.invalid/project-record',
   rememberPreviousClientVersion() {}, ensureStyle() {}, WorkbenchSettings() {}, Workbench() { return { name: 'Workbench' } },
   KbView() { return { name: 'KbView' } }, KnowledgePanelIcon: icon,
   patchBuildBadge() {}, refreshBuildVersion() {}, checkBuildUpdates() {},
   buildVersionRequest: { current: 0 }, buildUpdateRequest: { current: 0 },
 }
-const apply = vm.runInNewContext('let flowClientContext, workbenchUI;\n' + source.slice(source.indexOf('    function resetKnowledgeViewOnStartup('), applyStart) + applySource + '\napply', context)
+const apply = vm.runInNewContext('let workbenchUI;\n' + source.slice(source.indexOf('    function resetKnowledgeViewOnStartup('), applyStart) + flowContextSource + bundleHelpSource + applySource + '\napply', context)
 apply({
   effect() {}, inject() {},
   slots: { inject: (_name, callback) => callback(), register: (options, component) => { registrations.push({ options, component }) } },
