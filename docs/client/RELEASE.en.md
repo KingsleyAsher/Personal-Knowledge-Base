@@ -1,3 +1,7 @@
+## 2026-12-31 · Plugin 3.4.3 and desktop source
+
+The desktop source now pairs with [plugin 3.4.3](../releases/plugin-3.4.3.en.md), which adds automatic TGZ migration to npm and upgrades through the DSH plugin page. The published 2.0.3 installer is unchanged.
+
 ## 2026-12-29 · Plugin 3.4.2 and desktop source
 
 [Plugin 3.4.2](../releases/plugin-3.4.2.en.md) supports DeepSeek Harness 0.4.0-rc.1 and later 0.4.x while retaining 0.4.0-alpha.1 and 0.3.0-rc.5 compatibility. The published 2.0.3 installer is unchanged.
@@ -30,7 +34,7 @@ The client 2.0.3 installer is unchanged. The shared core ships with plugin 3.2.1
 
 The client 2.0.3 installer is unchanged. The shared core and service ship with plugin 3.2.0, unifying the plugin package name to `@kingsleyasher/dsh-knowledge-base` while keeping DeepSeek Harness 0.4.0-alpha.1 and 0.3.0-rc.5 compatibility. See [client 2.0.3 notes](../releases/client-2.0.3.en.md) and [plugin 3.2.0 notes](../releases/plugin-3.2.0.en.md).
 
-Current client release notes: [Client 2.0.3 · File tree and patrol performance](../releases/client-2.0.3.en.md). Current paired plugin notes: [Plugin 3.4.2](../releases/plugin-3.4.2.en.md). The historical log below is retained in its original language.
+Current client release notes: [Client 2.0.3 · File tree and patrol performance](../releases/client-2.0.3.en.md). Current paired plugin notes: [Plugin 3.4.3](../releases/plugin-3.4.3.en.md). The historical log below is retained in its original language.
 
 ## 插件 2.5.3 / 客户端 1.1.1（2026-11-07）
 

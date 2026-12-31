@@ -1875,6 +1875,7 @@ window.__ModuleLoader__.load({
     }
     // END GENERATED WORKBENCH UI
     let releaseNoticeClaimed = false
+    const PLUGIN_PACKAGE = '@kingsleyasher/dsh-knowledge-base'
     let updateManager = null
 
     const CSS = `
@@ -3731,8 +3732,30 @@ body:not([data-ds-dark-theme]) .kbm option{background:#fff;color:#0f1115}
       if (update.ahead) return '当前版本高于更新源；最新发布版本 ' + update.latestVersion
       return update.currentChannel === 'preview' ? '已是最新预览版' : '已是最新正式版'
     }
+    function archiveMigrationLabel(update) {
+      if (update?.installSource !== 'archive') return ''
+      switch (update.registryMigration) {
+        case 'unpublished': return 'npm 尚未发布同版本，继续使用本地 TGZ，每两小时自动重试。'
+        case 'offline': return '暂时无法查询 npm，继续使用本地 TGZ，每两小时自动重试。'
+        case 'mismatch': return '本地 TGZ 与 npm 同版包不一致，已保留本地安装。'
+        case 'busy': case 'changed': return '正在等待 DSH 完成其他操作，稍后自动重试。'
+        case 'unsupported': return '当前安装无法安全切换到 npm，已保留本地 TGZ。'
+        default: return '同版本 TGZ 校验通过后，将自动切换至 npm。'
+      }
+    }
+    function BundleUpdateHelp({ subject }) {
+      const { update } = react.useSyncExternalStore(subscribeBuildBadge, getBuildBadge, getBuildBadge)
+      if (subject?.kind !== 'bundle' || subject.pkg.name !== PLUGIN_PACKAGE) return null
+      if (!['archive', 'directory'].includes(update?.installSource)) return null
+      return e('div', { style: { marginBlock: 16, fontSize: 13, lineHeight: 1.7, overflowWrap: 'anywhere' } },
+        e('strong', null, update.installSource === 'archive' ? 'TGZ 自动迁移到 npm' : '本地目录安装'),
+        e('p', null, archiveMigrationLabel(update) || '目录安装会保留原有来源。若要通过 DSH 升级，请使用下方包名安装。'),
+        update.installSource === 'archive' && e('p', null, '切换来源不会改变插件版本或知识库。迁移后可在此检查并升级兼容版本。'),
+        e('code', null, PLUGIN_PACKAGE))
+    }
+
     function BuildBadge({ passive = false } = {}) {
-      const { version, update, checking } = react.useSyncExternalStore(subscribeBuildBadge, getBuildBadge, getBuildBadge)
+      const { version, update, checking, openBundle } = react.useSyncExternalStore(subscribeBuildBadge, getBuildBadge, getBuildBadge)
       const [updating, setUpdating] = react.useState(updateViewState)
       const [canInstall, setCanInstall] = react.useState(Boolean(updateManager))
       react.useEffect(() => {
@@ -3751,6 +3774,10 @@ body:not([data-ds-dark-theme]) .kbm option{background:#fff;color:#0f1115}
         e('span', { style: { opacity: .75 } }, version ? '版本 ' + version : '版本读取中或暂不可用'),
         e('button', { className: 'kbc-btn kbc-btn-ghost', style: { padding: '3px 8px', fontSize: 12 }, disabled: checking, onClick: () => { void refreshBuildVersion(); void checkBuildUpdates(true) }, 'aria-label': hasUpdate ? '检查版本更新，有可用更新' : '检查版本更新' }, checking ? '检查中…' : '检查版本更新', hasUpdate ? e('span', { className: 'kb-update-dot', 'aria-hidden': 'true' }) : null),
         label ? e('span', { role: 'status', style: { opacity: .8, overflowWrap: 'anywhere' } }, label) : null,
+        update?.installSource === 'archive' && e('span', { role: 'status' }, archiveMigrationLabel(update)),
+        update?.installSupported === false && (openBundle
+          ? e('button', { type: 'button', className: 'kbc-btn kbc-btn-ghost', onClick: openBundle }, '打开 DSH 插件详情')
+          : e('span', null, '请在 DSH「插件」中管理更新')),
         showSourceFailures ? e('details', { open: true, style: { width: '100%' } },
           e('summary', null, '所有更新源均不可用，查看原因与备用入口'),
           e('div', null, '已自动尝试全部更新源，请稍后重试或使用以下备用入口。'),
@@ -3759,7 +3786,7 @@ body:not([data-ds-dark-theme]) .kbm option{background:#fff;color:#0f1115}
           ...[{ name: 'Gitee', url: 'https://gitee.com/KingsleyAsher/Personal-Knowledge-Base' }, { name: 'GitCode', url: 'https://gitcode.com/KingsleyAsher/Personal-Knowledge-Base' }, { name: 'GitHub', url: 'https://github.com/KingsleyAsher/Personal-Knowledge-Base' }].map(s => e('a', { key: 'repo-' + s.name, href: s.url, target: '_blank', rel: 'noopener noreferrer', style: { marginRight: 12 } }, s.name + ' 仓库')),
           ...(update.downloadSources || []).map(s => e('a', { key: s.id, href: s.url, target: '_blank', rel: 'noopener noreferrer', style: { marginRight: 12 } }, s.name + ' 正式版下载')),
           ...(update.preview?.downloadSources || []).map(s => e('a', { key: 'preview-' + s.id, href: s.url, target: '_blank', rel: 'noopener noreferrer', style: { marginRight: 12 } }, s.name + ' 预览版下载'))) : null,
-        !checking && update?.preview?.updateAvailable ? e(react.Fragment, null,
+        !checking && update?.preview?.updateAvailable && update.installSupported !== false ? e(react.Fragment, null,
           e('span', { role: 'status' }, '发现可选预览版 ' + update.preview.latestVersion + '（测试版本，按需选择）'),
           e('button', { className: 'kbc-btn kbc-btn-ghost', disabled: !canInstall || update.installSupported === false || updating.busy || updating.uncertain || updating.restartRequired || updating.refreshRequired,
             onClick: () => { void updateFlow.install(update.preview.latestVersion) } }, '安装预览版'),
@@ -3769,7 +3796,7 @@ body:not([data-ds-dark-theme]) .kbm option{background:#fff;color:#0f1115}
         updating.message ? e('span', { role: 'status' }, updating.message) : null,
         updating.uncertain ? e('button', { className: 'kbc-btn kbc-btn-ghost', disabled: updating.busy, onClick: () => { void updateFlow.recover() } }, '核对更新状态') : null,
         updating.refreshRequired ? e('button', { className: 'kbc-btn kbc-btn-ghost', onClick: () => window.location.reload() }, '刷新界面') : null,
-        !checking && update && update.ok && update.updateAvailable
+        !checking && update && update.ok && update.updateAvailable && update.installSupported !== false
           ? e('button', { className: 'kbc-btn kbc-btn-ghost', disabled: !canInstall || update.installSupported === false || updating.busy || updating.uncertain || updating.restartRequired || updating.refreshRequired,
             title: canInstall && update.installSupported !== false ? '自动下载、校验并由 DSH 安装；支持时直接热加载' : '当前宿主未提供客户端安装接口，请使用宿主插件管理器',
             onClick: () => { void updateFlow.install(update.latestVersion) } }, updating.busy ? '更新中…' : '安装新版本') : null)
@@ -4763,11 +4790,15 @@ body:not([data-ds-dark-theme]) .kbm option{background:#fff;color:#0f1115}
     }
     // END GENERATED TODO LIFECYCLE UI
 
-    const RELEASE_VERSION = '3.4.2'
+    const RELEASE_VERSION = '3.4.3'
     const RELEASE_NOTICE_STATE_KEY = 'dsh-kb-release-state'
     // Keep shipped releases for summaries of versions skipped during this upgrade.
     // Patch-only installs stay quiet unless an entry opts into force; unread older notes do not widen the range.
     const RELEASE_NOTICES = [
+      {version:'3.4.3',items:[
+        '通过 TGZ 安装并启用后，自动核对 npm 同版包的 SHA-512。匹配后切换至 npm，可在 DSH 插件页一键升级。',
+        '适配 DSH 0.4.1-alpha.1。通过 npm 安装的知识库由 DSH 插件页升级，保留原安装来源。使用宿主指定的配置目录，修复嵌入模式的更新状态查询。',
+      ]},
       {version:'3.4.2',items:[
         '适配 DeepSeek Harness 0.4.0-rc.1 与 0.4.x，同时保留 0.4.0-alpha.1 与 0.3.x 支持；宿主版本检查放行 0.4.0-rc.1。',
         '子代理的审批与提问监听器改用 Cordis EventOptions 前置注册，保持与宿主交互顺序一致。',
@@ -5102,6 +5133,15 @@ body:not([data-ds-dark-theme]) .kbm option{background:#fff;color:#0f1115}
         buildVersionRequest.current += 1
         buildUpdateRequest.current += 1
       }, 'kb-core: update checks')
+      ctx.inject(['pluginNavigation'], scope => {
+        const openBundle = () => scope.pluginNavigation.openBundle(PLUGIN_PACKAGE)
+        patchBuildBadge({ openBundle })
+        scope.effect(() => () => {
+          if (buildBadgeState.openBundle === openBundle) patchBuildBadge({ openBundle: undefined })
+        }, 'kb-core: plugin navigation')
+      })
+      ctx.slots.inject('plugins.bundle.settings', () =>
+        ctx.slots.register({ name: 'plugins.bundle.settings', id: 'kb-update-help', order: 100 }, BundleUpdateHelp))
       // Optional dynamic injection keeps older hosts usable without leaving
       // this entire client entry pending on a missing management service.
       // DSH 0.3 names this namespace `remote.pluginManager`; DSH 0.4 uses
@@ -5111,7 +5151,7 @@ body:not([data-ds-dark-theme]) .kbm option{background:#fff;color:#0f1115}
         updateManager = manager
         window.dispatchEvent(new Event('kb-update-capability'))
         maybeAutoInstallUpdate(buildBadgeState.update)
-        if (typeof manager?.installBundle === 'function' && buildBadgeState.update?.installSupported === false) {
+        if (typeof manager?.installBundle === 'function' && buildBadgeState.update?.installSupported === false && !buildBadgeState.update?.installSource) {
           if (buildBadgeState.checking) automaticUpdateRecheckRequested = true
           else void checkBuildUpdates(true)
         }

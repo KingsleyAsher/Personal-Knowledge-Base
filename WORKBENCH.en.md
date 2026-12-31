@@ -1,6 +1,6 @@
-> **[Plugin 3.4.2](docs/releases/plugin-3.4.2.en.md)** supports DeepSeek Harness 0.4.0-rc.1 and later 0.4.x while retaining 0.4.0-alpha.1 and 0.3.x compatibility, keeping per-agent approval and question listeners ahead of host listeners through Cordis EventOptions. As before, regular DSH chats can search and save notes without a dedicated preset; profiles are retrieved on demand, never preloaded. **If private display is already on, ordinary searches can send matching private excerpts to the current model.**
+> **[Plugin 3.4.3](docs/releases/plugin-3.4.3.en.md)** automatically switches verified TGZ installations to npm. Use the DSH plugin page to install compatible upgrades. As before, regular DSH chats can search and save notes without a dedicated preset; profiles are retrieved on demand, never preloaded. **If private display is already on, ordinary searches can send matching private excerpts to the current model.**
 
-> Release / 当前发布：plugin **3.4.2**, client **2.0.3**. [Release notes](docs/releases/plugin-3.4.2.en.md).
+> Release / 当前发布：plugin **3.4.3**, client **2.0.3**. [Release notes](docs/releases/plugin-3.4.3.en.md).
 
 # Unified installation and usage
 
@@ -17,7 +17,7 @@ Choose the client for a standalone file workspace, or the plugin for tools and m
 | Develop or package either product | [Development](DEVELOPMENT.en.md) |
 | Understand library sharing and offline limits | [Architecture](ARCHITECTURE.en.md) |
 
-The published versions are client 2.0.3 and plugin 3.4.2. The client installer is unchanged. Product manifests identify the matching GitHub Release assets. Client update checks and verified downloads are available; automatic in-place installation and activation remain unfinished. Removing a library registration does not delete its original files; application uninstall and document deletion are different operations.
+The published versions are client 2.0.3 and plugin 3.4.3. The client installer is unchanged. Product manifests identify the matching GitHub Release assets. Client update checks and verified downloads are available; automatic in-place installation and activation remain unfinished. Removing a library registration does not delete its original files; application uninstall and document deletion are different operations.
 
 ## Plugin usage and historical instructions
 

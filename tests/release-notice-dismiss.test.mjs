@@ -169,7 +169,7 @@ test('3.3.0 upgrades display the 3.4.0 privacy and profile changes until dismiss
   assert.equal(currentReleaseVersion, JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8')).version)
   const view = mount(store)
   assert.ok(find(view.output, node => node.props.role === 'dialog'))
-  assert.match(find(view.output, node => node.props.id === 'kb-release-intro').children[0], /3\.3\.0.*3\.4\.2/)
+  assert.equal(find(view.output, node => node.props.id === 'kb-release-intro').children[0], '以下为从 3.3.0 升级到 ' + currentReleaseVersion + ' 的更新内容。')
   assert.ok(find(view.output, node => node.tag === 'li' && node.children[0].includes('展示隐私内容')))
   find(view.output, node => node.tag === 'button').props.onClick()
   view.flush()

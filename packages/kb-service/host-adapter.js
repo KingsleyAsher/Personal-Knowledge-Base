@@ -20,7 +20,7 @@ import {createFlowWorkspaceManager} from '../kb-core/src/flow-workspace.js'
 import {registerHostAssets} from './host-assets.js'
 import {withHostRequestAuth} from './host-request-auth.js'
 // Called only by an explicitly configured Host. It never starts an embedded writer.
-export async function mountServiceHost(ctx, config, { isLiveKnowledgeGrant, isReadOnlyKnowledgeAgent = () => false, gatewayApply, createCitationGuard, build, getFlowWorkspace,installApi,legacyStateDir,profileDir,library,python='python' }) {
+export async function mountServiceHost(ctx, config, { registryMigration, isLiveKnowledgeGrant, isReadOnlyKnowledgeAgent = () => false, gatewayApply, createCitationGuard, build, getFlowWorkspace,installApi,legacyStateDir,profileDir,library,python='python' }) {
   const definitions = JSON.parse(await readFile(new URL('./tool-definitions.json', import.meta.url),'utf8'))
   const connectHost = options => connectRuntime({...options,required:[...options.required,MODEL_POLICY_CAPABILITY]})
   const runtime=config.serviceConnection?null:await connectHost({library,home:config.shared?.home??defaultServiceHome(),python:config.shared?.python??python,kind:'dsh-adapter',preferredVersion:build.version,candidateRoot:config.shared?.candidateRoot??process.env.KB_SHARED_CANDIDATE_ROOT,required:['workspace.read','providers.get','host.bridge']})
@@ -137,7 +137,7 @@ export async function mountServiceHost(ctx, config, { isLiveKnowledgeGrant, isRe
   }
   const send=(res,status,value)=>{res.statusCode=status;res.setHeader('content-type','application/json; charset=utf-8');res.end(JSON.stringify(value))}
   const sameOrigin=req=>req.headers['sec-fetch-site']!=='cross-site' && (!req.headers.origin || (()=>{try{return new URL(req.headers.origin).host===req.headers.host}catch{return false}})())
-  const updates=createHostUpdates({ctx,build,profileDir,quiesce:runtime?()=>runtime.prepareUpgrade():null,resume:runtime?()=>runtime.resume():null,withUpdateLock:runtime?task=>runtime.withUpdateLock(task):undefined});
+  const updates=createHostUpdates({ctx,build,profileDir,registryMigration,quiesce:runtime?()=>runtime.prepareUpgrade():null,resume:runtime?()=>runtime.resume():null,withUpdateLock:runtime?task=>runtime.withUpdateLock(task):undefined});
   const server=ctx.get('webServer')
   if(server?.register) {
     await registerHostAssets({ctx,server,root:path.resolve(import.meta.dirname,'../..'),client,send,sameOrigin})

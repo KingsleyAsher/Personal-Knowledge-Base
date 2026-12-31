@@ -10,6 +10,10 @@
 
 ## 下载与安装
 
+**推荐使用 DSH 插件页升级。** 在「插件 → 添加插件」输入 `@kingsleyasher/dsh-knowledge-base`，安装并启用。发布兼容的新版本后，插件详情会显示升级按钮。旧版 TGZ 需先换装 3.4.3 正式包，链接目录保留原来源。
+
+**3.4.3 正式版** 新增 TGZ 自动迁移。启用后，若 npm 同名同版本包与本地安装记录的 SHA-512 一致，DSH 会改用 npm 管理该版本。否则保留本地安装。详见[升级指南](docs/DSH-0.4-UPGRADE.md)。
+
 <table>
 <thead>
 <tr><th>产品</th><th>版本与发布说明</th><th>直接下载</th><th>校验文件</th></tr>
@@ -23,16 +27,16 @@
 </tr>
 <tr>
 <td>DSH 知识库插件</td>
-<td><a href="https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases/tag/v3.4.2">3.4.2</a></td>
-<td><a href="https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases/download/v3.4.2/local-dsh-knowledge-base-3.4.2.tgz">⬇ 插件包 (TGZ)</a></td>
-<td><a href="https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases/download/v3.4.2/SHA256SUMS">SHA-256</a></td>
+<td><a href="https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases/tag/v3.4.3">3.4.3</a></td>
+<td><a href="https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases/download/v3.4.3/local-dsh-knowledge-base-3.4.3.tgz">⬇ 插件包 (TGZ)</a></td>
+<td><a href="https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases/download/v3.4.3/SHA256SUMS">SHA-256</a></td>
 </tr>
 <tr>
-<td><a href="https://www.npmjs.com/package/@kingsleyasher/dsh-knowledge-base/v/3.4.2">通过 npm 安装插件</a></td>
+<td><a href="https://www.npmjs.com/package/@kingsleyasher/dsh-knowledge-base/v/3.4.3">DSH 命令行（desktop 配置）</a></td>
 <td colspan="3">
 
 ```bash
-npm install @kingsleyasher/dsh-knowledge-base@3.4.2
+dsh plugin --profile desktop add @kingsleyasher/dsh-knowledge-base
 ```
 
 </td>
@@ -54,7 +58,7 @@ npm install @kingsleyasher/dsh-knowledge-base@3.4.2
 
 ## 免预设使用
 
-安装 3.4.2、绑定知识库后，在支持工具的普通 DSH 会话里直接说「在知识库里查一下项目进度，列出出处」「把这段结论存为知识笔记」或「整理并归档收件箱内的文件」。涉及你的背景、偏好、经历或人际关系时，模型可自行判断是否需要检索，不必特意说“查库”。插件不要求切换角色，也不要求把工作目录设为知识库。新建普通笔记只需标题和正文；修改须核对版本。
+安装 3.4.3、绑定知识库后，在支持工具的普通 DSH 会话里直接说「在知识库里查一下项目进度，列出出处」「把这段结论存为知识笔记」或「整理并归档收件箱内的文件」。涉及你的背景、偏好、经历或人际关系时，模型可自行判断是否需要检索，不必特意说“查库”。插件不要求切换角色，也不要求把工作目录设为知识库。新建普通笔记只需标题和正文；修改须核对版本。
 
 「展示隐私内容」默认关闭。开启后，普通对话可直接检索私密分区，命中片段可能发送给当前模型；关闭后，后续检索会隐藏私密资料，已有聊天记录不会删除。`@` 知识库提问仍需单独授权，普通笔记工具不能写入私密分区。若曾手工安装旧预设或将其设为默认，请自行停用旧预设、选回可用的默认配置并新开会话。插件不会清理个人配置。
 

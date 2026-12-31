@@ -175,16 +175,20 @@ def retire_prepared(journal, plan):
     save(journal, plan)
 
 
-def prepare(profile, archive, expected, pnpm=None):
+def prepare(profile, archive, expected, pnpm=None, *, local_archive_only=False):
     profile, plugin, journal = locations(profile)
     with profile_lock(profile):
+        config = json.loads((profile / 'package.json').read_text(encoding='utf-8'))
+        old_name = active_name(config)
+        # Recheck under the profile lock after downloading. The user-operated
+        # offline recovery tool can still explicitly replace a package.
+        if local_archive_only and not re.fullmatch(r'file:.+\.(?:tgz|tar\.gz)', config['dependencies'][old_name], re.I):
+            raise RuntimeError('Use the DSH plugin manager to update this installation')
         if journal.exists():
             previous = json.loads(journal.read_text(encoding='utf-8'))
             if previous.get('phase') == 'prepared': retire_prepared(journal, previous)
             elif previous.get('phase') not in ('committed', 'rolled-back', 'aborted'):
                 raise RuntimeError('An unresolved update requires recovery first')
-        config = json.loads((profile / 'package.json').read_text(encoding='utf-8'))
-        old_name = active_name(config)
         plugin = plugin_folder(profile, old_name)
         if plugin.is_symlink() or plugin.is_junction(): raise RuntimeError('Linked installations require a Host-managed migration')
         if not (plugin / 'package.json').is_file(): raise RuntimeError('Existing plugin is incomplete; use the recovery installer with a trusted old package')
@@ -321,7 +325,7 @@ if __name__ == '__main__':
     parser.add_argument('--profile', type=Path, required=True); parser.add_argument('--archive', type=Path); parser.add_argument('--expected', type=Path); parser.add_argument('--transaction')
     args = parser.parse_args()
     try:
-        if args.action == 'prepare': result = prepare(args.profile, args.archive, json.loads(args.expected.read_text(encoding='utf-8')))
+        if args.action == 'prepare': result = prepare(args.profile, args.archive, json.loads(args.expected.read_text(encoding='utf-8')), local_archive_only=True)
         elif args.action == 'commit': result = commit(args.profile, args.transaction)
         elif args.action == 'cancel-prepared': result = cancel_prepared(args.profile)
         else: result = recover(args.profile)

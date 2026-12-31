@@ -28,6 +28,17 @@ class TransactionTests(unittest.TestCase):
         self.expected = {'latestVersion': '2.4.4', 'bytes': len(raw), 'sha256': hashlib.sha256(raw).hexdigest(), 'buildId': build}
 
     def stage(self): return transaction.prepare(self.profile, self.archive, self.expected)['transactionId']
+    def test_background_install_cannot_convert_registry_or_link_to_file(self):
+        for spec in ('3.4.2', '^3.4.2', 'link:../repo', 'file:local-dir', 'git+https://example.org/repo.git'):
+            config = json.loads(self.metadata)
+            config['dependencies'][transaction.PACKAGE] = spec
+            self.metadata = json.dumps(config).encode()
+            (self.profile / 'package.json').write_bytes(self.metadata)
+            with self.assertRaisesRegex(RuntimeError, 'DSH plugin manager'):
+                transaction.prepare(self.profile, self.archive, self.expected, local_archive_only=True)
+            self.assert_old()
+            self.assertFalse((self.profile / '.kb-safe-updates/transaction.json').exists())
+
     def test_prepared_receipt_is_archived_and_stale_confirmation_cannot_commit(self):
         first = self.stage()
         journal = self.profile / '.kb-safe-updates/transaction.json'

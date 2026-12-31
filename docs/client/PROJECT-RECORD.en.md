@@ -2,9 +2,13 @@
 
 [English](PROJECT-RECORD.en.md) · [简体中文](PROJECT-RECORD.md)
 
-<!-- project-record-version: 3.4.2 -->
+<!-- project-record-version: 3.4.3 -->
 
-**Source versions: plugin 3.4.2 / client 2.0.3 · Updated 2026-12-29.**
+**Source versions: plugin 3.4.3 / client 2.0.3 · Updated 2026-12-31.**
+
+## 2026-12-31 · Plugin 3.4.3 and desktop source
+
+The desktop source now pairs with [plugin 3.4.3](../releases/plugin-3.4.3.en.md), which adds automatic TGZ migration to npm and upgrades through the DSH plugin page. The published 2.0.3 installer is unchanged.
 
 ## 2026-12-29 · Plugin 3.4.2 and desktop source
 

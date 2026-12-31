@@ -10,6 +10,10 @@
 
 ## Download and installation
 
+**For in-app updates**, open Plugins → Add plugin in DSH and enter `@kingsleyasher/dsh-knowledge-base`. Install and enable it. DSH offers an upgrade on the plugin page when a compatible newer release is available. Older TGZ installations need the official 3.4.3 package first. Linked folders keep their existing source.
+
+**Version 3.4.3** adds automatic TGZ migration. Once enabled, the plugin switches to npm management if npm lists the same package and version with the SHA-512 recorded at installation. Otherwise the installation stays local. See the [upgrade guide](docs/DSH-0.4-UPGRADE.en.md).
+
 <table>
 <thead>
 <tr><th>Product</th><th>Release notes</th><th>Download</th><th>Checksums</th></tr>
@@ -23,16 +27,16 @@
 </tr>
 <tr>
 <td>DSH knowledge-base plugin</td>
-<td><a href="https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases/tag/v3.4.2">3.4.2</a></td>
-<td><a href="https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases/download/v3.4.2/local-dsh-knowledge-base-3.4.2.tgz">⬇ Plugin (TGZ)</a></td>
-<td><a href="https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases/download/v3.4.2/SHA256SUMS">SHA-256</a></td>
+<td><a href="https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases/tag/v3.4.3">3.4.3</a></td>
+<td><a href="https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases/download/v3.4.3/local-dsh-knowledge-base-3.4.3.tgz">⬇ Plugin (TGZ)</a></td>
+<td><a href="https://github.com/KingsleyAsher/Personal-Knowledge-Base/releases/download/v3.4.3/SHA256SUMS">SHA-256</a></td>
 </tr>
 <tr>
-<td><a href="https://www.npmjs.com/package/@kingsleyasher/dsh-knowledge-base/v/3.4.2">Install plugin via npm</a></td>
+<td><a href="https://www.npmjs.com/package/@kingsleyasher/dsh-knowledge-base/v/3.4.3">DSH CLI (desktop profile)</a></td>
 <td colspan="3">
 
 ```bash
-npm install @kingsleyasher/dsh-knowledge-base@3.4.2
+dsh plugin --profile desktop add @kingsleyasher/dsh-knowledge-base
 ```
 
 </td>
@@ -54,7 +58,7 @@ Install the unsigned client in an empty folder. You can also import the TGZ in t
 
 ## Use without a dedicated preset
 
-After installing 3.4.2 and binding a library, use a regular tool-enabled DSH conversation. Try “Find project updates in my library and cite the sources,” “Save this conclusion as a note,” or “Organize and archive the inbox.” When personal context matters, the model can search for relevant preferences, experiences or relationships without an explicit search request. There is no need to change roles or work in the library directory. A new ordinary note needs only a title and body; edits require the current revision.
+After installing 3.4.3 and binding a library, use a regular tool-enabled DSH conversation. Try “Find project updates in my library and cite the sources,” “Save this conclusion as a note,” or “Organize and archive the inbox.” When personal context matters, the model can search for relevant preferences, experiences or relationships without an explicit search request. There is no need to change roles or work in the library directory. A new ordinary note needs only a title and body; edits require the current revision.
 
 Private display is off by default. Enabling it lets regular conversations search private sections and send matching excerpts to the current model. Disabling it hides them from future searches without deleting chat history. Private `@` questions still require separate authorization. Ordinary note tools cannot write to private sections. If you installed the old preset manually or made it the default, disable it, choose a working host default and open a new conversation. The plugin leaves personal configuration intact.
 

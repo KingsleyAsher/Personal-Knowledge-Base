@@ -2,7 +2,17 @@
 
 [English](DSH-0.4-UPGRADE.en.md) · [简体中文](DSH-0.4-UPGRADE.md)
 
-Applies to: DeepSeek Harness `0.4.0-alpha.1` and `0.4.0-rc.1`; knowledge-base plugin `3.1.8`, `3.1.9`, `3.2.0`, `3.3.0`, `3.4.1`, and `3.4.2`. Desktop client `2.0.3` does not need reinstalling.
+## Updating on DSH 0.4.0-rc.2 and 0.4.1-alpha.1
+
+Open Plugins → @kingsleyasher/dsh-knowledge-base → Version information and check the source.
+
+- **npm package name** — Choose Recheck. If DSH offers an upgrade, use it even if the installed version is incompatible. The published 3.4.1 plugin only accepted 0.4.0-alpha.1 in the 0.4 line. Version 3.4.2 accepts both hosts.
+- **Automatic TGZ migration in 3.4.3** — When enabled, a stable TGZ checks the official npm registry for the same name and version and compares its SHA-512 with the pnpm lockfile. A match switches the active profile dependency and lockfile to that npm version without removal or restart. Use the plugin page to install future compatible upgrades. Migration keeps the installed version.
+- **Pending migration** — Offline, unpublished or mismatched archives stay local. The plugin retries on reload and every two hours. Plugin details and the workbench show the reason. Directories, Git, local trials and unverifiable installations stay unchanged.
+- **Older published TGZ or a plugin that cannot load** — These cannot run the new migration logic. Install a stable release containing migration or first confirm a compatible npm version at least as new as your local copy. Save your work, remove only the plugin, then enter `@kingsleyasher/dsh-knowledge-base` in Add plugin and enable it. Keep your library and `kb-state`.
+- **Missing entry** — Install by package name in the active DSH profile. An up-to-date installation only shows Recheck.
+
+## Older releases and migration paths
 
 > **0.4.0-rc.1 note:** Plugin `3.4.2` and later support `0.4.0-rc.1` and subsequent `0.4.x`; published `3.4.1` supports only `0.4.0-alpha.1` and is rejected by the host compatibility check on `0.4.0-rc.1`, so remove the old plugin and install `3.4.2` once manually.
 
@@ -71,7 +81,7 @@ Choose one path:
 1. Fully reopen DSH (including the tray process in managed mode).
 2. Open “Settings → Personal Knowledge Base” and confirm the plugin version is `3.4.2` (or later) with a build ID matching the release manifest.
 3. Confirm the original library opens and that files, index entries, and parsing records remain present.
-4. Check for updates once in the knowledge-base update entry. From 3.4.2 onward, automatic update checks run every 2 hours and normal automatic installation resumes.
+4. Recheck on the DSH plugin page for npm installations. The plugin also checks release notices every two hours.
 
 ## Frequently asked questions
 
@@ -79,7 +89,7 @@ Choose one path:
 The old plugin was usually not removed, DSH was not fully restarted, or the old package name remains in the plugin list. Fully exit DSH, remove the old plugin, install 3.4.2, and reopen.
 
 **The host reports incompatibility after installation.**
-Confirm DSH is `0.4.0-alpha.1` or `0.4.0-rc.1` and the plugin is `3.4.2` or later. On `0.4.0-rc.1`, `3.4.1` and earlier are rejected; `3.1.8` does not support 0.4. Do not bypass host compatibility checks by editing version numbers or disabling validation.
+Check the plugin version and the requirements shown by DSH. On 0.4.0-rc.1, 0.4.0-rc.2 and 0.4.1-alpha.1, use 3.4.2 or a later compatible release. Keep host compatibility checks enabled.
 
 **Why did an older version not update straight to 3.4.2?**
 `3.1.8` + DSH 0.4 is rejected by `engines.dsh` before loading, so its built-in updater never runs. `3.1.9` and `3.1.8` on DSH 0.3 first auto-update to the legacy-name `3.1.10` bridge, which then automatically migrates to the new package name `3.4.2`. If update sources are unreachable or the version check has not run, check for updates manually or follow the manual `3.4.2` steps above.

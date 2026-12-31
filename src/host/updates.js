@@ -94,6 +94,16 @@ async function sourceBytes(fetchFn, source, rel, limit, timeoutMs) {
   } finally { clearTimeout(timer); if (deadline) clearTimeout(deadline) }
 }
 
+// Look up only this plugin's installed release. Never send a local archive path.
+export async function npmRelease(version, signal, fetchFn = globalThis.fetch) {
+  if (parseKnowledgeVersion(version)?.channel !== 'stable') throw Error('Invalid registry version')
+  const source = { id: 'npm', hosts: ['registry.npmjs.org'],
+    file: () => 'https://registry.npmjs.org/' + UPDATE_PACKAGE_NAMES[0].replace('/', '%2f') + '/' + version }
+  const raw = await sourceBytes((url, options) => fetchFn(url, { ...options,
+    signal: signal ? AbortSignal.any([options.signal, signal]) : options.signal }), source, '', 256 * 1024, 8000)
+  return JSON.parse(raw.toString('utf8'))
+}
+
 export function createUpdateChecker({ currentVersion, fetch: fetchFn = globalThis.fetch, now = Date.now, timeoutMs = 6000,
   previewManifestUrl = UPDATE_PREVIEW_MANIFEST_URL, sourceIds = UPDATE_SOURCES.map(s => s.id) } = {}) {
   // Legacy shared-service installs can see the stable feed, but migration stays manual.

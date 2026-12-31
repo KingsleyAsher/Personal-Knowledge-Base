@@ -1,6 +1,22 @@
 import path from 'node:path'
+import { readFile } from 'node:fs/promises'
 import {createSafeUpdate} from './safe-update.js'
 import {createUpdateChecker,createUpdateDownloader,startAutomaticChecks} from '../../src/host/updates.js'
+
+// Only local archives can be replaced by the archive installer. Never expose
+// a profile path, URL or dependency spec in the browser's update response.
+export async function pluginInstallSource(directory) {
+  if (!directory) return 'unknown'
+  try {
+    const { dependencies } = JSON.parse(await readFile(path.join(directory, 'package.json'), 'utf8'))
+    const spec = dependencies?.['@kingsleyasher/dsh-knowledge-base']
+    if (typeof spec !== 'string' || !spec.trim()) return 'unknown'
+    if (/^file:.+\.(?:tgz|tar\.gz)$/i.test(spec)) return 'archive'
+    if (/^(?:file|link):/.test(spec)) return 'directory'
+    if (/^(?:git[+:]|github:|git@)/.test(spec)) return 'git'
+    return /[:/\\]/.test(spec) ? 'unknown' : 'registry'
+  } catch { return 'unknown' }
+}
 
 // Downloading and staging can take minutes on slow mirrors. Run that work as a
 // host-owned job so HTTP or browser request timeouts cannot cut the client off
@@ -40,7 +56,7 @@ export function createUpdatePreparation(prepare) {
 }
 
 // Update only the Host package; library identity and engine storage stay untouched.
-export function createHostUpdates({ctx,build,profileDir,fetch,packageRoot=path.resolve(import.meta.dirname,'../..'),quiesce,resume,withUpdateLock}) {
+export function createHostUpdates({ctx,build,profileDir,registryMigration,fetch,packageRoot=path.resolve(import.meta.dirname,'../..'),quiesce,resume,withUpdateLock}) {
   const checker=createUpdateChecker({currentVersion:build.version,...(fetch?{fetch}:{})})
   const profile=ctx.get('profileContext')
   const directory=profile?.dir || profileDir
@@ -50,15 +66,24 @@ export function createHostUpdates({ctx,build,profileDir,fetch,packageRoot=path.r
     ? ()=>hmr.runExclusive(()=>hmr.reconcileProfile())
     : undefined
   const safe=directory?createSafeUpdate({profileDir:directory,packageRoot,quiesce,resume,withUpdateLock,activate,activeBuild:build}):null
-  const supported=()=>Boolean(directory && typeof ctx.get('pluginManager')?.installBundle==='function')
+  const supported = source => source === 'archive' && typeof ctx.get('pluginManager')?.installBundle === 'function'
+  const unsupported = {ok:false,code:'CAPABILITY_UNSUPPORTED',error:'请在 DSH 的插件管理器中更新知识库。'}
   ctx.effect(()=>startAutomaticChecks(checker),'kb-service: automatic update checks')
   const preparation=createUpdatePreparation(async expectedVersion=>safe.prepare(await downloader.prepare({expectedVersion})))
   return {
-    async check(body={}) {return {...await checker.check({force:body.force===true}),installSupported:supported()}},
-    install:body=>safe.install(body),
+    async check(body={}) {
+      const result = await checker.check({force:body.force===true})
+      const migration = await registryMigration?.()
+      const installSource = await pluginInstallSource(directory)
+      return {...result, registryMigration:migration, installSource, installSupported:supported(installSource)}
+    },
+    async install(body) {
+      if (await pluginInstallSource(directory) !== 'archive') return unsupported
+      return safe.install(body)
+    },
     status:()=>safe.status(),
     async prepare(body={}) {
-      if(!supported())return {ok:false,code:'CAPABILITY_UNSUPPORTED',error:'当前宿主不支持插件安装，请手动安装已校验的正式发布包。'}
+      if (!supported(await pluginInstallSource(directory))) return unsupported
       return preparation.prepare(body.expectedVersion,{async:body.async===true})
     },
     prepareStatus(body={}) {return preparation.prepareStatus(body.expectedVersion)},
